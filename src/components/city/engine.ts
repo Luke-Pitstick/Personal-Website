@@ -1,38 +1,41 @@
-import { DARK, LIGHT, css, mix, shade, type Palette, type Rgb } from './palette';
-import { PARCEL, SPRITES, mirror, width, type Frame, type Kind, type SpriteRow, type WalkerKind } from './sprites';
+import { DARK, LIGHT, mix, shade, type Palette, type Rgb } from './palette';
+import { Pen, clamp, drawText, style, textWidth } from './pen';
+import { SIZE, drawSprite, type Kind, type Look, type WalkerKind } from './sprites';
 
 /**
- * An animated city drawn as a grid of tiles with characters etched on them: buildings with flickering windows,
- * a street of people and robots, traffic, and drones overhead. The static city is baked to an offscreen canvas;
- * only the things that move are redrawn each frame.
+ * An animated pixel-art city: a skyline with flickering windows, a sidewalk of people and robots, traffic that stops
+ * at the crosswalk, and drones overhead. It is drawn on a small canvas, one canvas pixel per art pixel, and scaled
+ * up with nearest-neighbour sampling. The buildings and street are baked once; only what moves is redrawn.
  */
 
 export type CityStats = { people: number; robots: number };
-export type Box = { left: number; top: number; right: number; bottom: number };
+type Box = { left: number; top: number; right: number; bottom: number };
 
 const STEP = 1 / 60;
 const MAX_STEPS = 4;
-// Rows below the buildings: six of sidewalk, a curb, then six of road.
-const STREET_ROWS = 13;
-// Rows above the sidewalk kept clear of page content, so the tallest robot on the back lane is never dimmed.
-const HEADROOM_ROWS = 8;
-// How visible the city stays under page content.
-const DIM_UNDER_CONTENT = 0.2;
+// Below the buildings: 12 rows of sidewalk, a 2-row curb, then a 24-row road with two lanes.
+const STREET = 38;
 const MAX_WALKERS = 60;
 const MEASURE_EVERY_FRAMES = 30;
+// Content boxes closer than this (in CSS pixels) fade as one, so there's no stripe of city between them.
+const MERGE_GAP = 48;
 const INTERACTIVE = "a, button, input, textarea, select, label, [role='button'], [data-city-ignore]";
 const AVOID_TARGETS = '[data-city-avoid]';
-const SPAWN_ORDER: WalkerKind[] = ['person', 'biped', 'kid', 'roller', 'person', 'dog'];
+const SPAWN_ORDER: WalkerKind[] = ['person', 'biped', 'kid', 'roller', 'person', 'dog', 'courier'];
 const GREETINGS: Record<WalkerKind, string[]> = {
   person: ['hi', 'hey', 'yo', ':)'],
-  kid: ['hi!', ':D', 'wow'],
+  kid: ['hi!', 'wow', ':)'],
   biped: ['01', 'hi', 'beep'],
-  roller: ['bzz', '01', '..'],
+  roller: ['bzz', '01', '...'],
   dog: ['arf', '<3'],
+  courier: ['beep', '<3', 'hi'],
 };
-const ROBOTS = new Set<Kind>(['biped', 'roller', 'dog', 'drone']);
+const HUMANS = new Set<Kind>(['person', 'kid']);
+const ROBOTS = new Set<Kind>(['biped', 'roller', 'dog', 'courier', 'drone']);
+const VEHICLES = new Set<Kind>(['car', 'robotaxi', 'bus']);
+// Traffic light cycle, in seconds: green, then amber, then red.
+const LIGHT_CYCLE = [8, 2, 6];
 
-// A small seeded generator, so the same window size always builds the same skyline.
 function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -45,78 +48,62 @@ function rng(seed: number) {
 }
 
 const pick = <T>(list: T[], r: number) => list[Math.floor(r * list.length) % list.length];
-const pack = (c: Rgb) => (c[0] << 16) | (c[1] << 8) | c[2];
-const unpack = (n: number): Rgb => [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 interface Agent {
   id: number;
   kind: Kind;
-  /** Left edge, in pixels. */
+  /** Left edge, in art pixels. */
   x: number;
+  /** Drones only: top edge. */
+  y: number;
   dir: 1 | -1;
   speed: number;
-  /** Walkers: 0 back, 1 front. Cars: 0 upper (heading left), 1 lower (heading right). Drones: row in the sky. */
+  /** Walkers: 0 back, 1 front. Vehicles: 0 upper lane (heading left), 1 lower lane (heading right). */
   lane: number;
-  /** Walkers changing lanes ease between them; 1 when settled. */
-  laneT: number;
   fromLane: number;
+  laneT: number;
   dist: number;
   pause: number;
-  /** Facing, which can turn toward the pointer without changing the way it walks. */
   face: 1 | -1;
   bubble: string;
   bubbleT: number;
   greetCooldown: number;
-  colors: Record<string, Rgb>;
-  hairGlyph: string;
-  parcel: boolean;
+  look: Look;
   phase: number;
   spawnT: number;
 }
 
-interface Star {
-  i: number;
-  glyph: string;
-  phase: number;
-  speed: number;
-}
-
-interface Cloud {
+interface Win {
   x: number;
-  row: number;
+  y: number;
   w: number;
-  speed: number;
-  seed: number;
+  h: number;
+  lit: boolean;
+  tone: number;
 }
 
 export class CityEngine {
   private ctx: CanvasRenderingContext2D;
-  private bake: HTMLCanvasElement = document.createElement('canvas');
-  private bakeCtx: CanvasRenderingContext2D;
-  private palette: Palette = DARK;
-  private dpr = 1;
-  private width = 0;
-  private height = 0;
-  private cw = 10;
-  private ch = 12;
-  private cols = 0;
-  private rows = 0;
-  private groundTop = 0;
-  /** The grid hangs from the bottom edge, so the street is never cut off; any partial row is at the top. */
-  private oy = 0;
-  private fontFamily = '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-  private styles = new Map<number, string>();
+  private city = document.createElement('canvas');
+  private cityCtx: CanvasRenderingContext2D;
+  private pen = new Pen();
+  private palette: Palette;
+  private scale = 4;
+  private W = 0;
+  private H = 0;
+  private gy = 0;
+  private crossX = 0;
+  private billboards = 0;
 
-  // The baked city, one entry per cell: tile colour (-1 for none), glyph, glyph colour (-1 to etch from the tile).
-  private tile = new Int32Array(0);
-  private glyph: string[] = [];
-  private fg = new Int32Array(0);
-  private dim = new Float32Array(0);
-  private windows: { i: number; lit: boolean; shade: number }[] = [];
-  private beacons: number[] = [];
-  private stars: Star[] = [];
-  private clouds: Cloud[] = [];
+  private windows: Win[] = [];
+  private beacons: { x: number; y: number; phase: number }[] = [];
+  private stars: { x: number; y: number; big: boolean; phase: number; speed: number }[] = [];
+  private clouds: { x: number; y: number; px: [number, number, boolean][]; speed: number; w: number }[] = [];
+  private birds: { x: number; y: number; vx: number; phase: number }[] = [];
+  private meteor: { x: number; y: number; life: number } | null = null;
+  private moon = { x: 0, y: 0 };
+  private signal = { x: 0, y: 0 };
 
   private agents: Agent[] = [];
   private nextId = 1;
@@ -144,13 +131,12 @@ export class CityEngine {
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private onStats: (stats: CityStats) => void,
-    private onStreetHeight: (px: number) => void
+    private onStats: (stats: CityStats) => void
   ) {
     this.ctx = canvas.getContext('2d')!;
-    this.bakeCtx = this.bake.getContext('2d')!;
+    this.cityCtx = this.city.getContext('2d')!;
     this.palette = document.documentElement.classList.contains('dark') ? DARK : LIGHT;
-    this.resizeObserver.observe(canvas);
+    this.resizeObserver.observe(canvas.parentElement ?? canvas);
     this.intersectionObserver.observe(canvas);
     this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     this.reducedMotion.addEventListener('change', this.schedule);
@@ -159,8 +145,6 @@ export class CityEngine {
     window.addEventListener('click', this.onClick);
     document.documentElement.addEventListener('pointerleave', this.onPointerLeave);
     window.addEventListener('blur', this.onPointerLeave);
-    // The glyphs are etched in Geist Mono, which may still be loading on the first bake.
-    document.fonts?.ready.then(() => !this.disposed && this.rebake());
     this.resize();
     this.schedule();
   }
@@ -186,34 +170,33 @@ export class CityEngine {
     const next = document.documentElement.classList.contains('dark') ? DARK : LIGHT;
     if (next === this.palette) return;
     this.palette = next;
-    this.styles.clear();
     this.build();
-    this.rebake();
+    for (const a of this.agents) this.recolor(a);
     if (this.reducedMotion.matches) this.drawStill();
   }
 
   private resize() {
-    const rect = this.canvas.getBoundingClientRect();
+    const host = this.canvas.parentElement ?? this.canvas;
+    const rect = host.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) return;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.width = rect.width;
-    this.height = rect.height;
-    for (const c of [this.canvas, this.bake]) {
-      c.width = Math.round(rect.width * this.dpr);
-      c.height = Math.round(rect.height * this.dpr);
+    // Art pixels a few screen pixels across: chunkier on wide screens, finer on phones.
+    this.scale = clamp(Math.round(rect.width / 360), 3, 6);
+    const W = Math.ceil(rect.width / this.scale);
+    const H = Math.ceil(rect.height / this.scale);
+    if (W === this.W && H === this.H) return;
+    this.W = W;
+    this.H = H;
+    for (const c of [this.canvas, this.city]) {
+      c.width = W;
+      c.height = H;
     }
-    this.cw = clamp(Math.round(rect.width / 140), 7, 11);
-    this.ch = Math.round(this.cw * 1.3);
-    this.cols = Math.ceil(rect.width / this.cw);
-    this.rows = Math.ceil(rect.height / this.ch);
-    this.oy = rect.height - this.rows * this.ch;
-    this.groundTop = Math.max(8, this.rows - STREET_ROWS);
-    // Page content sits above the street and the heads of whoever walks along its back edge.
-    this.onStreetHeight((this.rows - this.groundTop + HEADROOM_ROWS) * this.ch);
+    // Pinned to the bottom-left, so the street is never cut off; any spare fraction of a pixel falls off the top.
+    this.canvas.style.width = `${W * this.scale}px`;
+    this.canvas.style.height = `${H * this.scale}px`;
+    this.gy = Math.max(40, H - STREET);
     this.build();
     this.populate();
     this.measureContent(true);
-    this.rebake();
     this.report();
     if (this.reducedMotion.matches) this.drawStill();
   }
@@ -258,7 +241,7 @@ export class CityEngine {
     let people = 0;
     let robots = 0;
     for (const a of this.agents) {
-      if (a.kind === 'person' || a.kind === 'kid') people++;
+      if (HUMANS.has(a.kind)) people++;
       else if (ROBOTS.has(a.kind)) robots++;
     }
     if (people === this.reported.people && robots === this.reported.robots) return;
@@ -271,609 +254,719 @@ export class CityEngine {
     const origin = this.canvas.getBoundingClientRect();
     const boxes = Array.from(document.querySelectorAll(AVOID_TARGETS), (el) => el.getBoundingClientRect())
       .filter((b) => b.width > 0 && b.height > 0)
-      .map((b) => ({
-        left: b.left - origin.left,
-        top: b.top - origin.top,
-        right: b.right - origin.left,
-        bottom: b.bottom - origin.top,
-      }));
-    const key = boxes.map((b) => `${b.left | 0},${b.top | 0},${b.right | 0},${b.bottom | 0}`).join(';');
-    if (!force && key === this.avoidKey) return;
-    this.avoidKey = key;
-    this.avoid = boxes;
-    this.computeDim();
-    if (!force) this.rebake();
-  }
-
-  private computeDim() {
-    const { cols, rows, cw, ch } = this;
-    const dim = (this.dim = new Float32Array(cols * rows).fill(1));
-    const pad = cw * 3;
-    for (const b of this.avoid) {
-      const c0 = Math.max(0, Math.floor((b.left - pad) / cw));
-      const c1 = Math.min(cols - 1, Math.floor((b.right + pad) / cw));
-      const r0 = Math.max(0, Math.floor((b.top - pad - this.oy) / ch));
-      const r1 = Math.min(rows - 1, Math.floor((b.bottom + pad - this.oy) / ch));
-      for (let r = r0; r <= r1; r++) {
-        for (let c = c0; c <= c1; c++) {
-          const x = c * cw + cw / 2;
-          const y = r * ch + this.oy + ch / 2;
-          const dx = Math.max(b.left - x, 0, x - b.right);
-          const dy = Math.max(b.top - y, 0, y - b.bottom);
-          const t = clamp(Math.hypot(dx, dy) / pad, 0, 1);
-          const k = DIM_UNDER_CONTENT + (1 - DIM_UNDER_CONTENT) * t * t;
-          const i = r * cols + c;
-          dim[i] = Math.min(dim[i], k);
-        }
-      }
+      .sort((a, b) => a.top - b.top);
+    const merged: Box[] = [];
+    for (const b of boxes) {
+      const near = merged.find(
+        (m) => b.top - m.bottom < MERGE_GAP && b.left - m.right < MERGE_GAP && m.left - b.right < MERGE_GAP
+      );
+      if (near) {
+        near.left = Math.min(near.left, b.left);
+        near.right = Math.max(near.right, b.right);
+        near.bottom = Math.max(near.bottom, b.bottom);
+      } else merged.push({ left: b.left, top: b.top, right: b.right, bottom: b.bottom });
     }
+    const s = this.scale;
+    this.avoid = merged.map((b) => ({
+      left: Math.floor((b.left - origin.left) / s),
+      top: Math.floor((b.top - origin.top) / s),
+      right: Math.ceil((b.right - origin.left) / s),
+      bottom: Math.ceil((b.bottom - origin.top) / s),
+    }));
+    const key = this.avoid.map((b) => `${b.left},${b.top},${b.right},${b.bottom}`).join(';');
+    if (force || key !== this.avoidKey) this.avoidKey = key;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
   // The static city
 
-  private put(c: number, r: number, tile: Rgb | null, glyph = ' ', fg: Rgb | null = null) {
-    if (c < 0 || r < 0 || c >= this.cols || r >= this.rows) return;
-    const i = r * this.cols + c;
-    this.tile[i] = tile ? pack(tile) : -1;
-    this.glyph[i] = glyph;
-    this.fg[i] = fg ? pack(fg) : -1;
+  private fill(x: number, y: number, w: number, h: number, c: Rgb, alpha = 1) {
+    if (w <= 0 || h <= 0) return;
+    const ctx = this.cityCtx;
+    ctx.fillStyle = style(c, alpha);
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   }
 
   private build() {
-    const { cols, rows, groundTop: g, palette: p } = this;
-    const n = cols * rows;
-    this.tile = new Int32Array(n).fill(-1);
-    this.glyph = new Array(n).fill(' ');
-    this.fg = new Int32Array(n).fill(-1);
+    const { W, H, gy, palette: p } = this;
+    const ctx = this.cityCtx;
+    ctx.clearRect(0, 0, W, H);
     this.windows = [];
     this.beacons = [];
-    const rand = rng(cols * 131 + rows);
+    this.billboards = 0;
+    const rand = rng(W * 131 + H);
 
-    // Far skyline: flat-topped blocks in a single quiet tone, with the odd lit window.
-    let c = 0;
-    while (c < cols) {
-      const w = 3 + Math.floor(rand() * 6);
-      const h = Math.floor(g * (0.3 + rand() * 0.38));
-      for (let x = c; x < c + w; x++) {
-        for (let r = g - h; r < g; r++) {
-          const lit = rand() < 0.05;
-          this.put(x, r, p.far, lit ? '.' : ' ', lit ? p.farLit : null);
+    // Far skyline: quiet blocks with the odd lit window and a few spires.
+    for (let x = -Math.floor(rand() * 10); x < W; ) {
+      const w = 10 + Math.floor(rand() * 22);
+      const h = Math.floor(gy * (0.36 + rand() * 0.34));
+      this.fill(x, gy - h, w, h, p.far);
+      if (rand() < 0.25) this.fill(x + Math.floor(w / 2), gy - h - 6 - Math.floor(rand() * 10), 1, 8 + 10, p.far);
+      for (let yy = gy - h + 3; yy < gy - 2; yy += 4) {
+        for (let xx = x + 2; xx < x + w - 1; xx += 3) {
+          if (rand() < (p.night ? 0.07 : 0.12)) this.fill(xx, yy, 1, 1, p.farWindow);
         }
       }
-      c += w;
+      x += w;
     }
 
-    // Near buildings, with gaps of sky between some of them.
-    c = Math.floor(rand() * 3);
-    while (c < cols) {
-      const w = 6 + Math.floor(rand() * 10);
-      const h = Math.floor(g * (0.22 + rand() * 0.4));
-      this.building(c, w, g - h, rand);
-      c += w + (rand() < 0.45 ? 1 + Math.floor(rand() * 3) : 0);
+    // Near buildings.
+    for (let x = -Math.floor(rand() * 12); x < W; ) {
+      const style = rand();
+      const short = style > 0.86;
+      const w = short ? 26 + Math.floor(rand() * 16) : 24 + Math.floor(rand() * 32);
+      const h = short ? Math.floor(gy * (0.16 + rand() * 0.08)) : Math.floor(gy * (0.26 + rand() * 0.38));
+      if (style < 0.48 || short) this.brick(x, w, gy - h, rand, short);
+      else if (style < 0.72) this.tower(x, w, gy - h, rand);
+      else this.deco(x, w, gy - h, rand);
+      x += w + (rand() < 0.4 ? 2 + Math.floor(rand() * 7) : 0);
     }
 
-    // Sidewalk, with street lamps and trees along its back edge.
-    for (let x = 0; x < cols; x++) {
-      for (let r = g; r < g + 6; r++) this.put(x, r, p.sidewalk, (x * 3 + r * 2) % 11 === 0 ? '.' : ' ');
-      this.put(x, g + 6, p.curb, '=');
-      for (let r = g + 7; r < rows; r++) this.put(x, r, p.road, ' ');
-      if (x % 4 < 2) this.put(x, g + 10, p.road, '-', p.lane);
-    }
-    // A crosswalk somewhere right of centre.
-    const cross = Math.floor(cols * 0.62);
-    for (let x = cross; x < cross + 6; x++) {
-      for (let r = g + 7; r < rows; r++) this.put(x, r, x % 2 === 0 ? mix(p.road, p.lane, 0.55) : p.road, ' ');
-    }
-    for (let x = 4 + Math.floor(rand() * 6); x < cols - 2; x += 14 + Math.floor(rand() * 8)) {
-      if (rand() < 0.62) this.lamp(x);
-      else this.tree(x, rand);
-    }
+    this.street(rand);
 
-    // Sky: stars at night, clouds by day.
+    // Sky features that don't move.
+    this.moon = { x: Math.floor(W * 0.12) + 8, y: Math.floor(gy * 0.14) + 4 };
     this.stars = [];
     if (p.night) {
-      for (let r = 0; r < g - 2; r++) {
-        for (let x = 0; x < cols; x++) {
-          const i = r * cols + x;
-          if (this.tile[i] !== -1 || rand() > 0.02) continue;
-          this.stars.push({ i, glyph: pick(['.', '.', '+', '*', "'"], rand()), phase: rand() * 6.28, speed: 0.6 + rand() * 1.6 });
+      const n = Math.round((W * gy) / 260);
+      for (let k = 0; k < n; k++) {
+        this.stars.push({
+          x: Math.floor(rand() * W),
+          y: Math.floor(rand() * gy * 0.75),
+          big: rand() < 0.08,
+          phase: rand() * 6.28,
+          speed: 0.6 + rand() * 1.8,
+        });
+      }
+    }
+    if (this.clouds.length === 0 || this.clouds.some((c) => c.y > gy * 0.45)) this.makeClouds(rand);
+  }
+
+  private makeClouds(rand: () => number) {
+    const { W, gy } = this;
+    this.clouds = Array.from({ length: Math.max(2, Math.round(W / 110)) }, () => {
+      const w = 18 + Math.floor(rand() * 22);
+      const px: [number, number, boolean][] = [];
+      // A few overlapping puffs, flat along the bottom.
+      const puffs = 3 + Math.floor(rand() * 3);
+      for (let k = 0; k < puffs; k++) {
+        const cx = 4 + (k / (puffs - 1)) * (w - 8);
+        const r = 3 + rand() * 3 + (k > 0 && k < puffs - 1 ? 2 : 0);
+        for (let dy = -Math.ceil(r); dy <= 0; dy++) {
+          for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+            if (dx * dx + dy * dy <= r * r) px.push([Math.round(cx + dx), Math.round(8 + dy), dy >= -1]);
+          }
+        }
+      }
+      return { x: rand() * W, y: 4 + Math.floor(rand() * gy * 0.35), px, speed: 1.5 + rand() * 2.5, w };
+    });
+  }
+
+  private addWindow(x: number, y: number, w: number, h: number, rand: () => number, litShare = 0.42) {
+    const win = { x, y, w, h, lit: rand() < litShare, tone: rand() };
+    this.windows.push(win);
+    this.paintWindow(win);
+  }
+
+  private paintWindow(win: Win) {
+    const p = this.palette;
+    if (win.lit) {
+      const c = p.windowLit[Math.floor(win.tone * p.windowLit.length)];
+      this.fill(win.x, win.y, win.w, win.h, c);
+      this.fill(win.x, win.y, win.w, 1, mix(c, [255, 255, 255], 0.25));
+      // Some lit rooms have a curtain half drawn.
+      if (win.tone > 0.8 && win.w > 2) this.fill(win.x, win.y, 1, win.h, shade(c, 0.75));
+    } else {
+      this.fill(win.x, win.y, win.w, win.h, p.windowDark);
+      this.fill(win.x + win.w - 1, win.y, 1, 1, mix(p.windowDark, [255, 255, 255], 0.18));
+    }
+  }
+
+  private cornice(x: number, w: number, y: number, wall: Rgb) {
+    this.fill(x - 1, y, w + 2, 1, mix(wall, [255, 255, 255], 0.18));
+    this.fill(x, y + 1, w, 1, shade(wall, 0.75));
+  }
+
+  private brick(x0: number, w: number, top: number, rand: () => number, short: boolean) {
+    const { gy, palette: p } = this;
+    const wall = pick(p.walls, rand());
+    const mortar = shade(wall, 0.88);
+    this.fill(x0, top, w, gy - top, wall);
+    for (let y = top + 3; y < gy - 12; y += 3) {
+      for (let x = x0 + ((y / 3) % 2) * 3; x < x0 + w; x += 6) this.fill(x, y, 1, 1, mortar);
+    }
+    this.fill(x0, top, 1, gy - top, shade(wall, 0.82));
+    this.cornice(x0, w, top, wall);
+
+    // Windows on a grid with sills.
+    const cols = Math.floor((w - 4) / 6);
+    const left = x0 + Math.floor((w - cols * 6) / 2) + 1;
+    for (let y = top + 5; y < gy - 18; y += 8) {
+      for (let k = 0; k < cols; k++) {
+        this.addWindow(left + k * 6, y, 3, 4, rand);
+        this.fill(left + k * 6 - 1, y + 4, 5, 1, mix(wall, [255, 255, 255], 0.15));
+      }
+    }
+    // A fire escape down one side.
+    if (!short && w >= 32 && rand() < 0.55) {
+      const fx = left + (cols - 2) * 6 - 2;
+      const iron = shade(p.metalDark, p.night ? 0.8 : 1);
+      for (let y = top + 9; y < gy - 18; y += 8) {
+        this.fill(fx, y + 1, 12, 1, iron);
+        for (let k = 0; k < 12; k += 2) this.fill(fx + k, y - 1, 1, 2, iron);
+        for (let k = 0; k < 6; k++) this.fill(fx + 2 + k, y + 2 + k, 1, 1, iron);
+      }
+    }
+    this.shopfront(x0, w, wall, rand);
+    this.rooftop(x0, w, top, rand, true);
+  }
+
+  private tower(x0: number, w: number, top: number, rand: () => number) {
+    const { gy, palette: p } = this;
+    const [a, b] = p.glass;
+    for (let x = x0; x < x0 + w; x++) this.fill(x, top, 1, gy - top, x % 4 < 2 ? a : b);
+    for (let x = x0 + 3; x < x0 + w; x += 4) this.fill(x, top, 1, gy - top - 12, shade(a, 0.82));
+    for (let y = top + 4; y < gy - 12; y += 5) {
+      this.fill(x0, y, w, 1, shade(a, 0.82));
+      // Lit offices at night, sun glints by day.
+      for (let x = x0; x < x0 + w - 3; x += 4) {
+        if (rand() < (p.night ? 0.28 : 0.12)) this.addWindow(x, y + 1, 3, 3, rand, p.night ? 0.85 : 1);
+      }
+    }
+    this.fill(x0 - 1, top, w + 2, 2, p.roof);
+    this.shopfront(x0, w, shade(a, 0.9), rand);
+    this.rooftop(x0, w, top, rand, false);
+  }
+
+  private deco(x0: number, w: number, top: number, rand: () => number) {
+    const { gy, palette: p } = this;
+    const wall = pick(p.walls, rand());
+    const h = gy - top;
+    const tiers = [
+      [x0, top + Math.floor(h * 0.22), w],
+      [x0 + 4, top + Math.floor(h * 0.1), w - 8],
+      [x0 + 8, top, w - 16],
+    ] as const;
+    for (const [x, y, tw] of tiers) {
+      if (tw <= 2) continue;
+      this.fill(x, y, tw, gy - y, wall);
+      this.cornice(x, tw, y, wall);
+    }
+    for (let x = x0 + 2; x < x0 + w - 1; x += 5) this.fill(x, tiers[0][1] + 2, 1, gy - tiers[0][1] - 14, mix(wall, [255, 255, 255], 0.12));
+    for (const [x, y, tw] of tiers) {
+      for (let yy = y + 4; yy < (x === x0 ? gy - 16 : tiers[0][1] - 2); yy += 6) {
+        for (let xx = x + 3; xx < x + tw - 3; xx += 5) this.addWindow(xx, yy, 2, 4, rand);
+      }
+    }
+    // A spire with a light at the tip.
+    const sx = x0 + Math.floor(w / 2);
+    const sh = 8 + Math.floor(rand() * 8);
+    this.fill(sx - 1, top - 3, 3, 3, p.roof);
+    this.fill(sx, top - sh, 1, sh, p.roof);
+    this.beacons.push({ x: sx, y: top - sh - 1, phase: rand() * 6 });
+    this.shopfront(x0, w, wall, rand);
+  }
+
+  private shopfront(x0: number, w: number, wall: Rgb, rand: () => number) {
+    const { gy, palette: p } = this;
+    const base = shade(wall, 0.8);
+    this.fill(x0, gy - 12, w, 12, base);
+    const sign = pick(p.signs, rand());
+    this.fill(x0 + 1, gy - 12, w - 2, 2, p.night ? shade(sign, 0.55) : sign);
+    // Striped awning with a scalloped edge.
+    const awning = pick(p.signs, rand());
+    const stripe = p.night ? shade(awning, 0.7) : awning;
+    for (let x = x0 + 2; x < x0 + w - 2; x++) {
+      const c = Math.floor((x - x0) / 2) % 2 ? stripe : mix(stripe, [255, 255, 255], 0.6);
+      this.fill(x, gy - 10, 1, 2, c);
+      if (x % 2 === 0) this.fill(x, gy - 8, 1, 1, c);
+    }
+    // Display window, lit warm at night, and a door.
+    const door = x0 + Math.floor(w * 0.68);
+    const glow = p.night ? mix(p.windowLit[1], p.windowDark, 0.25) : p.windowLit[0];
+    this.fill(x0 + 3, gy - 7, door - x0 - 5, 6, glow);
+    for (let x = x0 + 5; x < door - 3; x += 4) {
+      this.fill(x, gy - 4, 2, 3, pick(p.shirts, rand()), 0.85);
+    }
+    this.fill(door, gy - 8, 4, 8, shade(p.windowDark, 0.8));
+    this.fill(door + 3, gy - 4, 1, 1, p.lamp);
+    // Now and then a neon sign hangs off the front.
+    if (rand() < 0.35) {
+      const nx = x0 + w - 4;
+      const neon = pick(p.signs, rand());
+      this.fill(nx, gy - 24, 3, 11, p.night ? neon : shade(neon, 0.9));
+      for (let y = gy - 23; y < gy - 14; y += 2) this.fill(nx + 1, y, 1, 1, p.night ? [255, 255, 255] : shade(neon, 0.6));
+      if (p.night) this.fill(nx - 2, gy - 26, 7, 15, neon, 0.12);
+    }
+  }
+
+  private rooftop(x0: number, w: number, top: number, rand: () => number, brick: boolean) {
+    const p = this.palette;
+    const r = rand();
+    if (r < 0.3) {
+      const ax = x0 + 3 + Math.floor(rand() * (w - 6));
+      const h = 6 + Math.floor(rand() * 8);
+      this.fill(ax, top - h, 1, h, p.metalDark);
+      this.fill(ax - 1, top - Math.floor(h / 2), 3, 1, p.metalDark);
+      this.beacons.push({ x: ax, y: top - h - 1, phase: rand() * 6 });
+    } else if (r < 0.55 && brick && w >= 30) {
+      // Water tower on legs.
+      const tx = x0 + w - 13;
+      this.fill(tx + 1, top - 4, 1, 4, p.metalDark);
+      this.fill(tx + 7, top - 4, 1, 4, p.metalDark);
+      this.fill(tx, top - 11, 9, 7, p.wood);
+      for (let y = top - 10; y < top - 4; y += 2) this.fill(tx, y, 9, 1, shade(p.wood, 0.8));
+      this.fill(tx + 1, top - 12, 7, 1, shade(p.wood, 0.7));
+      this.fill(tx + 3, top - 13, 3, 1, shade(p.wood, 0.7));
+    } else if (r < 0.75 && w >= 34) {
+      // A billboard.
+      const bx = x0 + 4;
+      this.fill(bx + 3, top - 4, 1, 4, p.metalDark);
+      this.fill(bx + 17, top - 4, 1, 4, p.metalDark);
+      this.fill(bx, top - 14, 21, 10, p.night ? shade(p.signs[1], 0.5) : p.signs[1]);
+      this.fill(bx, top - 14, 21, 1, p.metalDark);
+      const words = ['ai/ml', 'hello', ' lp '];
+      drawText(this.cityCtx, words[this.billboards++ % words.length], bx + 1, top - 11, p.night ? [255, 255, 255] : [250, 250, 250]);
+      if (p.night) this.fill(bx - 2, top - 16, 25, 14, p.signs[1], 0.1);
+    } else {
+      // Air conditioning units.
+      for (let k = 0; k < 1 + Math.floor(rand() * 3); k++) {
+        const ux = x0 + 3 + Math.floor(rand() * (w - 9));
+        this.fill(ux, top - 3, 5, 3, p.roof);
+        this.fill(ux + 1, top - 2, 3, 1, p.metalDark);
+      }
+    }
+  }
+
+  private street(rand: () => number) {
+    const { W, H, gy, palette: p } = this;
+    // Sidewalk slabs.
+    this.fill(0, gy, W, 12, p.sidewalk);
+    this.fill(0, gy + 6, W, 1, p.seam);
+    for (let x = 0; x < W; x += 10) this.fill(x, gy, 1, 12, p.seam);
+    this.fill(0, gy + 12, W, 1, mix(p.curb, [255, 255, 255], 0.15));
+    this.fill(0, gy + 13, W, 1, p.curb);
+    // Road, with grit, a dashed centre line and a crosswalk.
+    this.fill(0, gy + 14, W, H - gy - 14, p.road);
+    for (let k = 0; k < (W * (H - gy)) / 30; k++) {
+      this.fill(Math.floor(rand() * W), gy + 15 + Math.floor(rand() * (H - gy - 15)), 1, 1, p.roadSpeck);
+    }
+    for (let x = 0; x < W; x += 12) this.fill(x, gy + 25, 6, 1, p.roadLine);
+    this.crossX = Math.floor(W * 0.64);
+    for (let k = 0; k < 6; k++) this.fill(this.crossX + k * 4, gy + 15, 2, H - gy - 16, p.crosswalk);
+    this.fill(Math.floor(W * 0.3), gy + 31, 6, 1, shade(p.road, 0.75));
+
+    // A traffic signal by the crosswalk.
+    const sx = this.crossX - 4;
+    this.fill(sx, gy - 18, 1, 22, p.pole);
+    this.fill(sx - 1, gy - 26, 3, 8, p.metalDark);
+    this.signal = { x: sx, y: gy - 25 };
+
+    // Lamps, trees, benches and hydrants along the back of the sidewalk.
+    const glows: number[] = [];
+    for (let x = 6 + Math.floor(rand() * 20); x < W - 4; x += 34 + Math.floor(rand() * 24)) {
+      if (Math.abs(x - sx) < 8) continue;
+      const r = rand();
+      if (r < 0.45) {
+        this.fill(x, gy - 24, 1, 27, p.pole);
+        this.fill(x - 1, gy + 2, 3, 1, p.pole);
+        this.fill(x, gy - 24, 5, 1, p.pole);
+        this.fill(x + 3, gy - 23, 3, 2, p.lamp);
+        glows.push(x + 4);
+      } else if (r < 0.8) {
+        this.fill(x - 3, gy + 1, 7, 2, shade(p.curb, 0.85));
+        this.fill(x, gy - 8, 1, 9, p.trunk);
+        for (let dy = -6; dy <= 5; dy++) {
+          for (let dx = -6; dx <= 6; dx++) {
+            if (dx * dx + dy * dy * 1.4 > 34 + rand() * 6) continue;
+            this.fill(x + dx, gy - 14 + dy, 1, 1, pick(p.leaves, rand()));
+          }
+        }
+      } else if (r < 0.9) {
+        this.fill(x - 4, gy, 9, 1, p.wood);
+        this.fill(x - 4, gy - 3, 9, 1, p.wood);
+        this.fill(x - 3, gy + 1, 1, 2, p.metalDark);
+        this.fill(x + 3, gy + 1, 1, 2, p.metalDark);
+      } else {
+        this.fill(x, gy - 2, 3, 5, p.signs[0]);
+        this.fill(x - 1, gy - 1, 5, 1, shade(p.signs[0], 0.8));
+        this.fill(x, gy - 3, 3, 1, shade(p.signs[0], 0.8));
+      }
+    }
+    // At night each lamp throws a cone of warm light down onto the sidewalk.
+    if (p.glowAlpha > 0) {
+      for (const gx of glows) {
+        for (let dy = 0; dy < 36; dy++) {
+          const half = 1 + dy * 0.45;
+          this.fill(gx - half, gy - 21 + dy, half * 2 + 1, 1, p.glow, p.glowAlpha * (1 - dy / 40));
         }
       }
     }
-    if (this.clouds.length === 0 || this.clouds.some((cl) => cl.row > g)) {
-      this.clouds = Array.from({ length: Math.max(2, Math.round(cols / 45)) }, () => ({
-        x: rand() * this.width,
-        row: 3 + Math.floor(rand() * Math.max(1, g * 0.35)),
-        w: 8 + Math.floor(rand() * 10),
-        speed: 4 + rand() * 6,
-        seed: Math.floor(rand() * 1e6),
-      }));
-    }
-  }
-
-  private building(x0: number, w: number, top: number, rand: () => number) {
-    const { groundTop: g, palette: p } = this;
-    const wall = pick(p.walls, rand());
-    const style = rand();
-    // Some towers step back near the top.
-    const setback = w >= 10 && rand() < 0.4 ? Math.floor(g * 0.08) + 2 : 0;
-    const winEvery = style < 0.5 ? 2 : 3;
-    for (let r = top; r < g; r++) {
-      const inset = r < top + setback ? 2 : 0;
-      for (let x = x0 + inset; x < x0 + w - inset; x++) {
-        const edge = x === x0 + inset || x === x0 + w - inset - 1;
-        this.put(x, r, edge ? shade(wall, 0.86) : wall, ' ');
-      }
-    }
-    // Roof line.
-    for (let x = x0 + (setback ? 2 : 0); x < x0 + w - (setback ? 2 : 0); x++) this.put(x, top, p.roof, '_');
-    if (setback) for (let x = x0; x < x0 + w; x++) this.put(x, top + setback, p.roof, '_');
-
-    // Windows on a grid, leaving the ground floor for a door and a shop front.
-    for (let r = top + 2; r < g - 3; r += 2) {
-      const inset = r < top + setback ? 2 : 0;
-      for (let x = x0 + 1 + inset; x < x0 + w - 1 - inset; x += winEvery) {
-        if (winEvery === 3 && x + 1 < x0 + w - 1 - inset) this.addWindow(x + 1, r, rand);
-        this.addWindow(x, r, rand);
-      }
-    }
-    const door = x0 + Math.floor(w / 2);
-    this.put(door, g - 1, p.windowDark, '|');
-    this.put(door, g - 2, p.windowDark, '_');
-    if (rand() < 0.5) {
-      const awning = mix(wall, pick(p.shirts, rand()), 0.55);
-      for (let x = x0 + 1; x < x0 + w - 1; x++) if (x !== door) this.put(x, g - 3, awning, x % 2 ? 'v' : '^');
-      for (let x = x0 + 1; x < x0 + w - 1; x++) if (Math.abs(x - door) > 1) this.addWindow(x, g - 2, rand, 0.9);
-    }
-
-    // Rooftop: an antenna with a blinking light, or a water tower.
-    const roofTop = top;
-    if (rand() < 0.45) {
-      const ax = x0 + 1 + Math.floor(rand() * Math.max(1, w - 2)) + (setback ? 1 : 0);
-      const h = 2 + Math.floor(rand() * 3);
-      for (let r = roofTop - h; r < roofTop; r++) this.put(ax, r, null, '|', p.roof);
-      this.beacons.push((roofTop - h - 1) * this.cols + ax);
-    } else if (w >= 8 && rand() < 0.5 && !setback) {
-      const tx = x0 + w - 5;
-      this.put(tx, roofTop - 3, p.roof, '/');
-      this.put(tx + 1, roofTop - 3, p.roof, '=');
-      this.put(tx + 2, roofTop - 3, p.roof, '\\');
-      this.put(tx, roofTop - 2, p.roof, '[');
-      this.put(tx + 1, roofTop - 2, p.roof, '=');
-      this.put(tx + 2, roofTop - 2, p.roof, ']');
-      this.put(tx, roofTop - 1, null, '/', p.roof);
-      this.put(tx + 2, roofTop - 1, null, '\\', p.roof);
-    }
-  }
-
-  private addWindow(x: number, r: number, rand: () => number, litBoost = 1) {
-    if (x < 0 || x >= this.cols || r < 0) return;
-    const lit = rand() < this.palette.litShare * litBoost;
-    const w = { i: r * this.cols + x, lit, shade: rand() };
-    this.windows.push(w);
-    this.paintWindow(w);
-  }
-
-  private paintWindow(w: { i: number; lit: boolean; shade: number }) {
-    const p = this.palette;
-    this.tile[w.i] = pack(w.lit ? p.windowLit[Math.floor(w.shade * p.windowLit.length)] : p.windowDark);
-    this.glyph[w.i] = w.lit ? (w.shade < 0.5 ? '=' : '#') : ':';
-    this.fg[w.i] = -1;
-  }
-
-  private lamp(x: number) {
-    const { groundTop: g, palette: p } = this;
-    for (let r = g - 4; r <= g; r++) this.put(x, r, null, '|', p.curb);
-    this.put(x, g - 5, p.night ? p.headlight : p.curb, '=');
-    this.put(x + 1, g - 5, null, '-', p.curb);
-    if (!p.night) return;
-    // At night each lamp throws a warm pool onto the sidewalk.
-    for (let r = g; r < g + 6; r++) {
-      for (let dx = -3; dx <= 3; dx++) {
-        const i = r * this.cols + x + dx;
-        if (x + dx < 0 || x + dx >= this.cols || dx === 0) continue;
-        const k = 0.16 * (1 - Math.abs(dx) / 4) * (1 - (r - g) / 7);
-        this.tile[i] = pack(mix(p.sidewalk, p.headlight, k));
-      }
-    }
-  }
-
-  private tree(x: number, rand: () => number) {
-    const { groundTop: g, palette: p } = this;
-    const leaf = mix(p.shirts[2], p.bg, 0.25);
-    for (let r = g - 2; r <= g; r++) this.put(x, r, null, '|', p.pants[2]);
-    for (let dx = -1; dx <= 1; dx++) this.put(x + dx, g - 3, leaf, rand() < 0.5 ? '&' : '%');
-    this.put(x, g - 4, leaf, '&');
   }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Drawing
 
-  private style(c: Rgb) {
-    const key = pack(c);
-    let s = this.styles.get(key);
-    if (!s) {
-      s = css(c);
-      this.styles.set(key, s);
-    }
-    return s;
-  }
-
-  private setFont(ctx: CanvasRenderingContext2D) {
-    ctx.font = `600 ${Math.round(this.ch * 0.7)}px ${this.fontFamily}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-  }
-
-  /** One cell: a tile (or none), with a glyph etched on it, faded toward the page by alpha and by content above it. */
-  private cell(
-    ctx: CanvasRenderingContext2D,
-    i: number,
-    tile: Rgb | null,
-    glyph: string,
-    fg: Rgb | null,
-    alpha = 1,
-    clear = false
-  ) {
-    const { cw, ch, cols, palette: p } = this;
-    const x = (i % cols) * cw;
-    const y = ((i / cols) | 0) * ch + this.oy;
-    const k = alpha * (this.dim[i] ?? 1);
-    if (clear) {
-      ctx.fillStyle = this.style(p.bg);
-      ctx.fillRect(x, y, cw, ch);
-    }
-    if (tile) {
-      ctx.fillStyle = this.style(mix(p.bg, tile, p.tileMix * k));
-      ctx.fillRect(x + 1, y + 1, cw - 1, ch - 1);
-    }
-    if (glyph !== ' ') {
-      const ink = fg ?? mix(tile ?? p.bg, p.ink, p.inkMix);
-      ctx.fillStyle = this.style(mix(p.bg, ink, k));
-      ctx.fillText(glyph, x + cw / 2, y + ch / 2 + 0.5);
-    }
-  }
-
-  /** Redraw the baked city underneath a cell, without its glyph, so a sprite's glyph can sit on it cleanly. */
-  private underlay(ctx: CanvasRenderingContext2D, i: number) {
-    const t = this.tile[i];
-    this.cell(ctx, i, t === -1 ? null : unpack(t), ' ', null, 1, true);
-  }
-
-  private bakedCell(ctx: CanvasRenderingContext2D, i: number, clear: boolean) {
-    const t = this.tile[i];
-    const f = this.fg[i];
-    this.cell(ctx, i, t === -1 ? null : unpack(t), this.glyph[i], f === -1 ? null : unpack(f), 1, clear);
-  }
-
-  private rebake() {
-    if (this.cols === 0) return;
-    const ctx = this.bakeCtx;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = this.style(this.palette.bg);
-    ctx.fillRect(0, 0, this.width, this.height);
-    this.setFont(ctx);
-    for (let i = 0; i < this.tile.length; i++) {
-      if (this.tile[i] !== -1 || this.glyph[i] !== ' ') this.bakedCell(ctx, i, false);
-    }
+  private rect(x: number, y: number, w: number, h: number, c: Rgb, alpha = 1) {
+    this.ctx.fillStyle = style(c, alpha);
+    this.ctx.fillRect(Math.round(x), Math.round(y), w, h);
   }
 
   private render() {
-    const { ctx, palette: p, cols, cw } = this;
-    if (cols === 0) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.bake, 0, 0);
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.setFont(ctx);
+    const { ctx, W, H, gy, palette: p, time } = this;
+    if (W === 0) return;
+    this.rect(0, 0, W, H, p.bg);
 
-    // Twinkling stars.
-    for (const s of this.stars) {
-      const a = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.time * s.speed + s.phase));
-      this.cell(ctx, s.i, null, s.glyph, p.sky, a * 0.8, true);
-    }
-    // Clouds drift behind the buildings, so they only show in open sky.
-    for (const cl of this.clouds) {
-      const c0 = Math.floor(cl.x / cw);
-      for (let dc = 0; dc < cl.w; dc++) {
-        for (let dr = 0; dr < 2; dr++) {
-          const edge = dr === 0 ? Math.abs(dc - cl.w / 2) > cl.w * 0.32 : dc === 0 || dc === cl.w - 1;
-          if (edge) continue;
-          const c = (((c0 + dc) % cols) + cols) % cols;
-          const i = (cl.row + dr) * cols + c;
-          if (this.tile[i] !== -1 || this.glyph[i] !== ' ') continue;
-          const g = (dc * 7 + dr * 3 + cl.seed) % 5 === 0 ? '~' : '-';
-          this.cell(ctx, i, p.night ? null : mix(p.bg, p.sky, 0.25), g, p.sky, p.night ? 0.25 : 0.6, true);
+    // Sky.
+    if (p.night) {
+      for (const s of this.stars) {
+        const a = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(time * s.speed + s.phase));
+        this.rect(s.x, s.y, 1, 1, p.star, a);
+        if (s.big && a > 0.7) {
+          this.rect(s.x - 1, s.y, 3, 1, p.star, a * 0.45);
+          this.rect(s.x, s.y - 1, 1, 3, p.star, a * 0.45);
         }
       }
+      // The moon, with a few craters.
+      const { x: mx, y: my } = this.moon;
+      for (let dy = -6; dy <= 6; dy++) {
+        const half = Math.floor(Math.sqrt(42 - dy * dy));
+        this.rect(mx - half, my + dy, half * 2 + 1, 1, p.moon);
+      }
+      this.rect(mx - 2, my - 2, 2, 2, shade(p.moon, 0.85));
+      this.rect(mx + 2, my + 1, 2, 1, shade(p.moon, 0.85));
+      this.rect(mx - 1, my + 3, 1, 1, shade(p.moon, 0.85));
+      if (this.meteor) {
+        const m = this.meteor;
+        for (let k = 0; k < 8; k++) this.rect(m.x - k, m.y - k * 0.5, 1, 1, p.star, (1 - k / 8) * Math.min(1, m.life));
+      }
     }
-    // Rooftop beacons blink in turn.
-    for (let b = 0; b < this.beacons.length; b++) {
-      const on = Math.sin(this.time * 2.2 + b * 1.7) > 0.2;
-      this.cell(ctx, this.beacons[b], null, on ? '*' : '.', p.beacon, on ? 1 : 0.35, true);
+    for (const c of this.clouds) {
+      for (const [dx, dy, low] of c.px) {
+        const x = Math.round(c.x) + dx;
+        this.rect(x < -c.w ? x + W + c.w : x, c.y + dy, 1, 1, low ? p.cloudShade : p.cloud, p.night ? 0.7 : 1);
+      }
+    }
+    for (const b of this.birds) {
+      const up = Math.sin(time * 9 + b.phase) > 0;
+      this.rect(b.x - 1, b.y + (up ? -1 : 0), 1, 1, p.bird);
+      this.rect(b.x, b.y, 1, 1, p.bird);
+      this.rect(b.x + 1, b.y + (up ? -1 : 0), 1, 1, p.bird);
+    }
+
+    ctx.drawImage(this.city, 0, 0);
+
+    for (const b of this.beacons) {
+      const on = Math.sin(time * 2.2 + b.phase) > 0.2;
+      this.rect(b.x, b.y, 1, 1, on ? p.beacon : shade(p.beacon, 0.45));
+      if (on && p.night) this.rect(b.x - 1, b.y - 1, 3, 3, p.beacon, 0.25);
+    }
+    const light = this.lightState();
+    const lamps: Rgb[] = [[240, 60, 50], [250, 190, 50], [80, 220, 110]];
+    for (let k = 0; k < 3; k++) {
+      const on = (light === 'red' && k === 0) || (light === 'amber' && k === 1) || (light === 'green' && k === 2);
+      this.rect(this.signal.x, this.signal.y + k * 2 + 1, 1, 1, on ? lamps[k] : shade(lamps[k], 0.3));
     }
 
     // Things that move, back to front.
-    const order = (a: Agent) =>
-      a.kind === 'drone' ? 0 : a.kind === 'car' || a.kind === 'robotaxi' ? 3 + a.lane : 1 + Math.round(this.laneOf(a));
-    const sorted = [...this.agents].sort((a, b) => order(a) - order(b));
+    const depth = (a: Agent) =>
+      a.kind === 'drone' ? 0 : VEHICLES.has(a.kind) ? 3 + a.lane : 1 + this.laneOf(a);
+    const sorted = [...this.agents].sort((a, b) => depth(a) - depth(b));
     for (const a of sorted) this.drawAgent(a);
 
-    // At night, headlights reach a few cells ahead of each car.
     if (p.night) {
+      // Headlight beams.
       for (const a of this.agents) {
-        if (a.kind !== 'car' && a.kind !== 'robotaxi') continue;
-        const w = width(SPRITES[a.kind].frames[0]);
-        const r = this.feetRow(a) - 1;
-        const c0 = Math.round(a.x / cw);
-        for (let d = 1; d <= 4; d++) {
-          const c = a.dir > 0 ? c0 + w - 1 + d : c0 - d;
-          if (c < 0 || c >= cols) continue;
-          this.cell(ctx, r * cols + c, null, d % 2 ? '-' : '~', p.headlight, 0.7 - d * 0.14);
+        if (!VEHICLES.has(a.kind)) continue;
+        const { w } = SIZE[a.kind];
+        const top = this.vehicleTop(a);
+        const beamY = top + (a.kind === 'bus' ? 10 : 6);
+        for (let k = 1; k <= 12; k++) {
+          const x = a.dir > 0 ? a.x + w + k - 1 : a.x - k;
+          const spread = Math.floor(k / 4);
+          this.rect(x, beamY - spread, 1, 1 + spread * 2, p.headlight, k <= 4 ? 0.22 : k <= 8 ? 0.14 : 0.07);
         }
+      }
+    }
+
+    for (const a of this.agents) this.drawBubble(a);
+
+    // The city fades under page content, in a few hard steps.
+    for (const b of this.avoid) {
+      for (const [pad, alpha] of [
+        [6, 0.3],
+        [3, 0.42],
+        [0, 0.55],
+      ] as const) {
+        this.rect(b.left - pad, b.top - pad, b.right - b.left + pad * 2, b.bottom - b.top + pad * 2, p.bg, alpha * p.dim / 0.84);
       }
     }
   }
 
   private laneOf(a: Agent) {
-    return a.fromLane + (a.lane - a.fromLane) * easeInOut(a.laneT);
+    return a.fromLane + (a.lane - a.fromLane) * ease(a.laneT);
   }
 
-  /** The row an agent's lowest cells sit on. */
-  private feetRow(a: Agent) {
-    const g = this.groundTop;
-    if (a.kind === 'car' || a.kind === 'robotaxi') return g + (a.lane === 0 ? 9 : 12);
-    if (a.kind === 'drone') return a.lane + Math.round(Math.sin(this.time * 1.6 + a.phase) * 0.6);
-    return g + 2 + Math.round(this.laneOf(a) * 3);
+  private vehicleTop(a: Agent) {
+    const bottom = a.lane === 0 ? this.gy + 24 : this.gy + 36;
+    return bottom - SIZE[a.kind].h + 1;
   }
 
-  private frameOf(a: Agent): Frame {
-    const set = SPRITES[a.kind];
-    const moving = a.pause <= 0;
-    const index = a.kind === 'drone' ? Math.floor(this.time * 14 + a.phase) % set.frames.length
-      : moving ? Math.floor(a.dist / (this.cw * set.stride)) % set.frames.length
-      : set.stand;
-    let frame = set.frames[index];
-    if (a.kind === 'drone' && a.parcel) frame = [...frame, PARCEL];
-    return a.face > 0 ? frame : mirror(frame);
+  /** Top edge of an agent's sprite. */
+  private topOf(a: Agent) {
+    if (a.kind === 'drone') return a.y + Math.round(Math.sin(this.time * 1.8 + a.phase) * 1.2);
+    if (VEHICLES.has(a.kind)) return this.vehicleTop(a);
+    const feet = this.gy + 4 + Math.round(this.laneOf(a) * 6);
+    return feet - SIZE[a.kind].h + 1;
   }
 
   private drawAgent(a: Agent) {
-    const { ctx, cols, rows, cw, palette: p } = this;
-    const frame = this.frameOf(a);
-    const h = frame.length;
-    const bottom = this.feetRow(a);
-    const c0 = Math.round(a.x / cw);
-    // A freshly spawned walker fades in.
+    const { w, cycle } = SIZE[a.kind];
+    const moving = a.pause <= 0;
+    const pose = {
+      t: (a.dist / cycle) % 1,
+      moving,
+      time: this.time,
+      phase: a.phase,
+      spin: a.dist / 2.5,
+    };
     const alpha = clamp(a.spawnT / 0.4, 0, 1);
-    const blink = Math.sin(this.time * 4 + a.phase) > 0.6;
-
-    for (let ry = 0; ry < h; ry++) {
-      const [mats, glyphs] = frame[ry] as SpriteRow;
-      const r = bottom - (h - 1 - ry);
-      if (r < 0 || r >= rows) continue;
-      for (let dx = 0; dx < mats.length; dx++) {
-        const m = mats[dx];
-        if (m === ' ') continue;
-        const c = c0 + dx;
-        if (c < 0 || c >= cols) continue;
-        const i = r * cols + c;
-        let glyph = glyphs[dx];
-        const lower = m.toLowerCase();
-        const color = this.material(a, lower);
-        if (lower === 'h') glyph = a.hairGlyph;
-        if (m === 'B') {
-          this.underlay(ctx, i);
-          this.cell(ctx, i, null, blink ? '*' : '.', p.beacon, alpha * (blink ? 1 : 0.5));
-        } else if (m === lower) {
-          let fg: Rgb | null = null;
-          if (lower === 'k') fg = a.colors.hair;
-          else if (lower === 'e') fg = p.eye;
-          else if (lower === 'l') fg = p.headlight;
-          this.cell(ctx, i, color, glyph, fg, alpha, true);
-        } else {
-          // Limbs and rotors are lines on their own, so lift them toward the ink to read against the street.
-          this.underlay(ctx, i);
-          this.cell(ctx, i, null, glyph, mix(color, p.ink, 0.3), alpha);
-        }
-      }
-    }
-
-    // A speech bubble floats over its head.
-    if (a.bubbleT > 0 && a.bubble) {
-      const r = bottom - h - 1;
-      const k = clamp(a.bubbleT / 0.3, 0, 1) * alpha;
-      const start = c0 + Math.floor(width(frame) / 2) - Math.floor(a.bubble.length / 2);
-      for (let j = 0; j < a.bubble.length; j++) {
-        const c = start + j;
-        if (r < 0 || c < 0 || c >= cols) continue;
-        const i = r * cols + c;
-        this.underlay(ctx, i);
-        this.cell(ctx, i, null, a.bubble[j], p.ink, k * 0.9);
-      }
+    this.pen.at(this.ctx, a.x, this.topOf(a), w, a.face, alpha);
+    drawSprite(this.pen, a.kind, a.look, pose, this.palette);
+    // A small shadow under walkers on the sidewalk.
+    if (!VEHICLES.has(a.kind) && a.kind !== 'drone') {
+      const feet = this.topOf(a) + SIZE[a.kind].h;
+      this.rect(a.x + 1, feet, w - 2, 1, shade(this.palette.sidewalk, 0.8), 0.6 * alpha);
     }
   }
 
-  private material(a: Agent, m: string): Rgb {
+  private drawBubble(a: Agent) {
+    if (a.bubbleT <= 0 || !a.bubble) return;
     const p = this.palette;
-    switch (m) {
-      case 'k':
-        return a.colors.skin;
-      case 'h':
-        return a.colors.hair;
-      case 's':
-        return a.colors.shirt;
-      case 'p':
-        return a.colors.pants;
-      case 'm':
-      case 'e':
-        return a.colors.metal;
-      case 'n':
-        return shade(a.colors.metal, 0.7);
-      case 'c':
-        return a.colors.body;
-      case 'g':
-        return p.glass;
-      case 'l':
-        return mix(a.colors.body, p.headlight, 0.5);
-      case 't':
-        return p.taillight;
-      case 'x':
-        return [176, 132, 84];
-      case 'w':
-        return mix(p.ink, p.bg, 0.45);
-      default:
-        return p.ink;
-    }
+    const k = clamp(a.bubbleT / 0.3, 0, 1) * clamp(a.spawnT / 0.4, 0, 1);
+    const tw = textWidth(a.bubble);
+    const bw = tw + 4;
+    const cx = Math.round(a.x + SIZE[a.kind].w / 2);
+    const bx = cx - Math.floor(bw / 2);
+    const by = this.topOf(a) - 11;
+    this.rect(bx + 1, by, bw - 2, 9, p.ink, 0.92 * k);
+    this.rect(bx, by + 1, bw, 7, p.ink, 0.92 * k);
+    this.rect(cx, by + 9, 1, 1, p.ink, 0.92 * k);
+    drawText(this.ctx, a.bubble, bx + 2, by + 2, p.bg, k);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Simulation
 
-  private populate() {
-    const rand = Math.random;
-    const walkers = clamp(Math.round(this.cols / 9), 6, 22);
-    const drones = clamp(Math.round(this.cols / 60), 1, 3);
-    const cars = clamp(Math.round(this.cols / 45), 2, 4);
-    const have = (pred: (a: Agent) => boolean) => this.agents.filter(pred).length;
-    const isWalker = (a: Agent) => a.kind !== 'car' && a.kind !== 'robotaxi' && a.kind !== 'drone';
-    for (let k = have(isWalker); k < walkers; k++) {
-      const kind = rand() < 0.45 ? pick<WalkerKind>(['biped', 'roller', 'dog', 'biped'], rand()) : rand() < 0.2 ? 'kid' : 'person';
-      this.agents.push(this.makeWalker(kind, rand() * this.width, rand() < 0.5 ? 0 : 1));
-    }
-    for (let k = have((a) => a.kind === 'drone'); k < drones; k++) {
-      this.agents.push(this.makeDrone(rand() * this.width, 3 + Math.floor(rand() * Math.max(2, this.groundTop * 0.4))));
-    }
-    for (let k = have((a) => a.kind === 'car' || a.kind === 'robotaxi'); k < cars; k++) {
-      const lane = k % 2;
-      this.agents.push(this.makeCar(lane, (k / cars) * this.width + rand() * 60));
-    }
-    // Drones stay in the sky if the window got shorter.
-    for (const a of this.agents) if (a.kind === 'drone') a.lane = Math.min(a.lane, Math.max(3, this.groundTop - 12));
+  private lightState(): 'green' | 'amber' | 'red' {
+    const total = LIGHT_CYCLE[0] + LIGHT_CYCLE[1] + LIGHT_CYCLE[2];
+    const t = this.time % total;
+    if (t < LIGHT_CYCLE[0]) return 'green';
+    if (t < LIGHT_CYCLE[0] + LIGHT_CYCLE[1]) return 'amber';
+    return 'red';
   }
 
-  private base(kind: Kind, x: number, lane: number, dir: 1 | -1, speed: number): Agent {
-    const rand = Math.random;
+  private look(kind: Kind): Look {
     const p = this.palette;
+    const r = Math.random;
+    return {
+      skin: pick(p.skins, r()),
+      hair: pick(p.hairs, r()),
+      shirt: pick(p.shirts, r()),
+      pants: pick(p.pants, r()),
+      metal: pick(p.metals, r()),
+      paint: pick(p.shirts, r()),
+      body: kind === 'robotaxi' ? p.metals[4] : kind === 'bus' ? pick([p.signs[2], p.cars[1]], r()) : pick(p.cars, r()),
+      extra: pick(p.shirts, r()),
+      hairStyle: Math.floor(r() * 30),
+      backpack: r() < 0.3,
+      parcel: r() < 0.45,
+    };
+  }
+
+  /** On a theme change everyone keeps their outfit choices, in the new palette. */
+  private recolor(a: Agent) {
+    const p = this.palette;
+    const idx = (list: Rgb[], c: Rgb, other: Rgb[]) => list[Math.max(0, other.findIndex((o) => o === c))] ?? list[0];
+    const prev = p === DARK ? LIGHT : DARK;
+    const l = a.look;
+    a.look = {
+      ...l,
+      skin: idx(p.skins, l.skin, prev.skins),
+      hair: idx(p.hairs, l.hair, prev.hairs),
+      shirt: idx(p.shirts, l.shirt, prev.shirts),
+      pants: idx(p.pants, l.pants, prev.pants),
+      metal: idx(p.metals, l.metal, prev.metals),
+      paint: idx(p.shirts, l.paint, prev.shirts),
+      extra: idx(p.shirts, l.extra, prev.shirts),
+      body:
+        a.kind === 'robotaxi'
+          ? p.metals[4]
+          : a.kind === 'bus'
+            ? prev.signs.includes(l.body)
+              ? p.signs[2]
+              : p.cars[1]
+            : idx(p.cars, l.body, prev.cars),
+    };
+  }
+
+  private make(kind: Kind, x: number, lane: number, dir: 1 | -1, speed: number): Agent {
     return {
       id: this.nextId++,
       kind,
       x,
+      y: 0,
       dir,
       speed,
       lane,
       fromLane: lane,
       laneT: 1,
-      dist: rand() * 100,
+      dist: Math.random() * 100,
       pause: 0,
       face: dir,
       bubble: '',
       bubbleT: 0,
-      greetCooldown: rand() * 4,
-      colors: {
-        skin: pick(p.skins, rand()),
-        hair: pick(p.hair, rand()),
-        shirt: pick(p.shirts, rand()),
-        pants: pick(p.pants, rand()),
-        metal: pick(p.metal, rand()),
-        body: pick(p.cars, rand()),
-      },
-      hairGlyph: pick(['~', '"', '^', 'n', '=', "'", ' '], rand()),
-      parcel: rand() < 0.4,
-      phase: rand() * 6.28,
+      greetCooldown: Math.random() * 4,
+      look: this.look(kind),
+      phase: Math.random() * 6.28,
       spawnT: 1,
     };
   }
 
   private makeWalker(kind: WalkerKind, x: number, lane: number, dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1) {
     const speeds: Record<WalkerKind, [number, number]> = {
-      person: [22, 34],
-      kid: [30, 42],
-      biped: [16, 24],
-      roller: [30, 44],
-      dog: [36, 52],
+      person: [8, 12],
+      kid: [10, 14],
+      biped: [6, 9],
+      roller: [10, 14],
+      dog: [12, 17],
+      courier: [6, 9],
     };
     const [lo, hi] = speeds[kind];
-    return this.base(kind, x, lane, dir, lo + Math.random() * (hi - lo));
+    return this.make(kind, x, lane, dir, lo + Math.random() * (hi - lo));
   }
 
-  private makeDrone(x: number, row: number) {
-    return this.base('drone', x, row, Math.random() < 0.5 ? 1 : -1, 38 + Math.random() * 34);
-  }
-
-  private makeCar(lane: number, x: number) {
-    const a = this.base(Math.random() < 0.3 ? 'robotaxi' : 'car', x, lane, lane === 0 ? -1 : 1, 70 + Math.random() * 60);
-    if (a.kind === 'robotaxi') a.colors.body = mix(this.palette.metal[1], this.palette.ink, 0.15);
+  private makeDrone(x: number, y: number) {
+    const a = this.make('drone', x, 0, Math.random() < 0.5 ? 1 : -1, 12 + Math.random() * 10);
+    a.y = y;
     return a;
+  }
+
+  private makeVehicle(kind: 'car' | 'robotaxi' | 'bus', lane: number, x: number) {
+    const speed = kind === 'bus' ? 16 + Math.random() * 4 : 24 + Math.random() * 14;
+    return this.make(kind, x, lane, lane === 0 ? -1 : 1, speed);
+  }
+
+  private populate() {
+    const { W, gy } = this;
+    const rand = Math.random;
+    const isWalker = (a: Agent) => !VEHICLES.has(a.kind) && a.kind !== 'drone';
+    const walkers = clamp(Math.round(W / 22), 6, 22);
+    for (let k = this.agents.filter(isWalker).length; k < walkers; k++) {
+      const kind: WalkerKind =
+        rand() < 0.45 ? pick<WalkerKind>(['biped', 'roller', 'dog', 'courier', 'biped'], rand()) : rand() < 0.2 ? 'kid' : 'person';
+      this.agents.push(this.makeWalker(kind, rand() * W, rand() < 0.5 ? 0 : 1));
+    }
+    const drones = clamp(Math.round(W / 150), 1, 3);
+    for (let k = this.agents.filter((a) => a.kind === 'drone').length; k < drones; k++) {
+      this.agents.push(this.makeDrone(rand() * W, 8 + Math.floor(rand() * gy * 0.35)));
+    }
+    const vehicles = clamp(Math.round(W / 110), 2, 5);
+    for (let k = this.agents.filter((a) => VEHICLES.has(a.kind)).length; k < vehicles; k++) {
+      const lane = k % 2;
+      const kind = k === 1 && W > 240 ? 'bus' : rand() < 0.3 ? 'robotaxi' : 'car';
+      this.agents.push(this.makeVehicle(kind, lane, (k / vehicles) * W + rand() * 20));
+    }
+    // Drones stay in the sky if the window got shorter.
+    for (const a of this.agents) if (a.kind === 'drone') a.y = Math.min(a.y, Math.max(4, gy - 60));
   }
 
   private step(dt: number) {
     this.time += dt;
-    const { cw, width: W } = this;
-    const walkers = this.agents.filter((a) => a.kind !== 'car' && a.kind !== 'robotaxi' && a.kind !== 'drone');
+    const { W, gy } = this;
 
     // Windows go on and off around the city.
     this.flickerT -= dt;
     if (this.flickerT <= 0 && this.windows.length) {
-      this.flickerT = 0.25 + Math.random() * 0.5;
-      const w = this.windows[Math.floor(Math.random() * this.windows.length)];
-      w.lit = Math.random() < this.palette.litShare;
-      this.paintWindow(w);
-      this.setFont(this.bakeCtx);
-      this.bakedCell(this.bakeCtx, w.i, true);
+      this.flickerT = 0.2 + Math.random() * 0.5;
+      const win = this.windows[Math.floor(Math.random() * this.windows.length)];
+      win.lit = Math.random() < 0.45;
+      this.paintWindow(win);
     }
 
-    for (const cl of this.clouds) {
-      cl.x += cl.speed * dt;
-      if (cl.x > W) cl.x -= W + cl.w * cw;
+    for (const c of this.clouds) {
+      c.x += c.speed * dt;
+      if (c.x > W) c.x -= W + c.w;
+    }
+    // Now and then a flock of birds crosses, or at night a shooting star.
+    if (this.birds.length === 0 && Math.random() < 0.06 * dt) {
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const y = 10 + Math.random() * gy * 0.3;
+      for (let k = 0; k < 3 + Math.floor(Math.random() * 3); k++) {
+        this.birds.push({ x: dir > 0 ? -6 - k * 5 : W + 6 + k * 5, y: y + (k % 2) * 3 + k, vx: dir * (14 + Math.random() * 2), phase: Math.random() * 6 });
+      }
+    }
+    for (const b of this.birds) b.x += b.vx * dt;
+    this.birds = this.birds.filter((b) => b.x > -40 && b.x < W + 40);
+    if (this.palette.night) {
+      if (!this.meteor && Math.random() < 0.05 * dt) this.meteor = { x: Math.random() * W * 0.8, y: Math.random() * gy * 0.25, life: 1 };
+      if (this.meteor) {
+        this.meteor.x += 90 * dt;
+        this.meteor.y += 45 * dt;
+        this.meteor.life -= dt * 1.6;
+        if (this.meteor.life <= 0) this.meteor = null;
+      }
     }
 
+    const light = this.lightState();
+    const walkers = this.agents.filter((a) => !VEHICLES.has(a.kind) && a.kind !== 'drone');
     for (const a of this.agents) {
       a.spawnT += dt;
       a.bubbleT = Math.max(0, a.bubbleT - dt);
       a.greetCooldown = Math.max(0, a.greetCooldown - dt);
-      if (a.laneT < 1) a.laneT = Math.min(1, a.laneT + dt / 0.7);
-
-      const w = width(SPRITES[a.kind].frames[0]) * cw;
+      if (a.laneT < 1) a.laneT = Math.min(1, a.laneT + dt / 0.8);
+      const { w } = SIZE[a.kind];
       let speed = a.speed;
 
-      if (a.kind === 'car' || a.kind === 'robotaxi') {
-        // Keep a gap to the car ahead in the same lane.
+      if (VEHICLES.has(a.kind)) {
+        // Keep a gap to the vehicle ahead, and stop for the light.
         for (const b of this.agents) {
-          if (b === a || b.lane !== a.lane || (b.kind !== 'car' && b.kind !== 'robotaxi')) continue;
-          const gap = a.dir > 0 ? b.x - (a.x + w) : a.x - (b.x + w);
-          if (gap > 0 && gap < cw * 4) speed = Math.min(speed, b.speed * (gap / (cw * 4)));
+          if (b === a || b.lane !== a.lane || !VEHICLES.has(b.kind)) continue;
+          const gap = a.dir > 0 ? b.x - (a.x + w) : a.x - (b.x + SIZE[b.kind].w);
+          if (gap > -4 && gap < 10) speed = Math.min(speed, b.speed * clamp((gap - 3) / 7, 0, 1));
+        }
+        if (light !== 'green') {
+          const front = a.dir > 0 ? a.x + w : a.x;
+          const toLine = a.dir > 0 ? this.crossX - 2 - front : front - (this.crossX + 24);
+          if (toLine >= 0 && toLine < 14) speed = Math.min(speed, a.speed * clamp(toLine / 14, 0, 1));
         }
       } else if (a.kind !== 'drone') {
-        this.walkerThink(a, walkers, w, dt);
+        this.think(a, walkers, dt);
         if (a.pause > 0) speed = 0;
       }
 
       a.x += a.dir * speed * dt;
       a.dist += speed * dt;
       // Off one edge, back on at the other.
-      if (a.dir > 0 && a.x > W + cw * 2) a.x = -w - Math.random() * cw * 8;
-      if (a.dir < 0 && a.x < -w - cw * 2) a.x = W + Math.random() * cw * 8;
+      if (a.dir > 0 && a.x > W + 4) a.x = -w - Math.random() * 30;
+      if (a.dir < 0 && a.x < -w - 4) a.x = W + Math.random() * 30;
     }
   }
 
-  private walkerThink(a: Agent, walkers: Agent[], w: number, dt: number) {
-    const { cw, ch } = this;
+  private think(a: Agent, walkers: Agent[], dt: number) {
     const kind = a.kind as WalkerKind;
+    const { w, h } = SIZE[kind];
     if (a.pause > 0) a.pause -= dt;
     else if (Math.random() < 0.04 * dt) {
-      // Now and then someone stops: to look at a phone, or a robot to scan the street.
+      // Now and then someone stops: to check a phone, or a robot to scan the street.
       a.pause = 1.2 + Math.random() * 2.5;
-      if (Math.random() < 0.5) this.say(a, kind === 'person' || kind === 'kid' ? pick(['...', '!', '?'], Math.random()) : '...', a.pause);
+      if (Math.random() < 0.5) this.say(a, HUMANS.has(kind) ? pick(['...', '!', '?'], Math.random()) : '...', a.pause);
     }
 
-    // The pointer: walkers near it stop, turn to it and say hello.
-    const frame = SPRITES[kind].frames[0];
-    const top = (this.feetRow(a) - frame.length + 1) * ch + this.oy;
-    const bottom = (this.feetRow(a) + 1) * ch + this.oy;
-    const px = this.pointer.x;
-    const py = this.pointer.y;
-    const near = this.pointer.active && px > a.x - cw * 2 && px < a.x + w + cw * 2 && py > top - ch * 2 && py < bottom + ch;
+    // The pointer: walkers near it stop, turn to it, and say hello.
+    const top = this.topOf(a);
+    const { x: px, y: py, active } = this.pointer;
+    const near = active && px > a.x - 6 && px < a.x + w + 6 && py > top - 8 && py < top + h + 4;
     if (near) {
       a.pause = Math.max(a.pause, 0.4);
       a.face = px < a.x + w / 2 ? -1 : 1;
@@ -881,16 +974,13 @@ export class CityEngine {
         this.say(a, pick(GREETINGS[kind], Math.random()), 1.6);
         a.greetCooldown = 5;
       }
-    } else if (a.pause <= 0) {
-      a.face = a.dir;
-    }
+    } else if (a.pause <= 0) a.face = a.dir;
 
-    if (a.laneT < 1) return;
+    if (a.laneT < 1 || a.pause > 0) return;
     for (const b of walkers) {
       if (b === a || b.laneT < 1 || b.lane !== a.lane) continue;
-      const bw = width(SPRITES[b.kind].frames[0]) * cw;
-      const ahead = a.dir > 0 ? b.x - (a.x + w) : a.x - (b.x + bw);
-      if (ahead < 0 || ahead > cw * 3) continue;
+      const ahead = a.dir > 0 ? b.x - (a.x + w) : a.x - (b.x + SIZE[b.kind].w);
+      if (ahead < -2 || ahead > 6) continue;
       if (b.dir !== a.dir) {
         // Head on: say hi in passing, and one of them steps into the other lane.
         if (a.greetCooldown <= 0 && b.greetCooldown <= 0 && Math.random() < 0.5) {
@@ -924,9 +1014,9 @@ export class CityEngine {
 
   private toLocal(e: MouseEvent) {
     const rect = this.canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    return { x, y, inside: x >= 0 && y >= 0 && x <= rect.width && y <= rect.height };
+    const x = (e.clientX - rect.left) / this.scale;
+    const y = (e.clientY - rect.top) / this.scale;
+    return { x, y, inside: x >= 0 && y >= 0 && x <= this.W && y <= this.H };
   }
 
   private onPointerMove = (e: PointerEvent) => {
@@ -947,26 +1037,19 @@ export class CityEngine {
     if (window.getSelection()?.toString()) return;
     const { x, y, inside } = this.toLocal(e);
     if (!inside) return;
-    const row = (y - this.oy) / this.ch;
     let agent: Agent;
-    if (row < this.groundTop - 8) {
-      agent = this.makeDrone(x - this.cw * 3.5, Math.max(2, Math.round(row)));
+    if (y < this.gy - 40) {
+      agent = this.makeDrone(x - 7, Math.max(4, y - 4));
     } else {
       const kind = SPAWN_ORDER[this.spawned++ % SPAWN_ORDER.length];
-      const lane = row < this.groundTop + 3.5 ? 0 : 1;
-      agent = this.makeWalker(kind, x - this.cw * 2.5, lane);
-      this.say(agent, kind === 'person' || kind === 'kid' ? 'hi!' : 'boot', 1.4);
+      agent = this.makeWalker(kind, x - SIZE[kind].w / 2, y < this.gy + 7 ? 0 : 1);
+      this.say(agent, HUMANS.has(kind) ? 'hi!' : 'boot', 1.4);
     }
     agent.spawnT = 0;
     this.agents.push(agent);
     // Keep the street from filling up: the oldest walker heads home.
-    const walkers = this.agents.filter((a) => a.kind !== 'car' && a.kind !== 'robotaxi');
+    const walkers = this.agents.filter((a) => !VEHICLES.has(a.kind));
     if (walkers.length > MAX_WALKERS) this.agents.splice(this.agents.indexOf(walkers[0]), 1);
     this.report();
-    if (this.reducedMotion.matches) this.drawStill();
   };
-}
-
-function easeInOut(t: number) {
-  return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 }

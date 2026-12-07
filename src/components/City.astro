@@ -2,7 +2,7 @@
 /** The animated city behind the home page, with a quiet count of who's out on the street. */
 ---
 
-<canvas id="city" aria-hidden="true" class="pointer-events-none absolute inset-0 h-full w-full"></canvas>
+<canvas id="city" aria-hidden="true" class="pointer-events-none absolute bottom-0 left-0 [image-rendering:pixelated]"></canvas>
 <div
   id="city-stats"
   data-city-avoid
@@ -39,8 +39,7 @@
           });
         }
         lastRobots = s.robots;
-      },
-      (px) => document.documentElement.style.setProperty('--street-h', `${px}px`)
+      }
     );
   }
 </script>

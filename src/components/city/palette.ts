@@ -1,200 +1,284 @@
 export type Rgb = [number, number, number];
 
 export interface Palette {
-  /** Page background: every tile is mixed toward it, and content dims the scene toward it. */
+  night: boolean;
   bg: Rgb;
-  /** Glyph ink, etched on top of tiles. */
+  /** Bubble fill and other marks that read against the page. */
   ink: Rgb;
-  /** How strongly a glyph leans from its tile colour toward the ink. */
-  inkMix: number;
-  /** How much of a tile's own colour shows, the rest being background. */
-  tileMix: number;
+  star: Rgb;
+  moon: Rgb;
+  cloud: Rgb;
+  cloudShade: Rgb;
+  bird: Rgb;
   far: Rgb;
-  farLit: Rgb;
+  farWindow: Rgb;
   walls: Rgb[];
+  glass: Rgb[];
   windowLit: Rgb[];
   windowDark: Rgb;
-  /** Share of windows that start lit. */
-  litShare: number;
   roof: Rgb;
+  metalDark: Rgb;
+  wood: Rgb;
+  signs: Rgb[];
   sidewalk: Rgb;
+  seam: Rgb;
   curb: Rgb;
   road: Rgb;
-  lane: Rgb;
-  sky: Rgb;
-  /** Stars at night, clouds by day. */
-  night: boolean;
+  roadSpeck: Rgb;
+  roadLine: Rgb;
+  crosswalk: Rgb;
+  pole: Rgb;
+  lamp: Rgb;
+  glow: Rgb;
+  glowAlpha: number;
+  leaves: Rgb[];
+  trunk: Rgb;
   skins: Rgb[];
-  hair: Rgb[];
+  hairs: Rgb[];
   shirts: Rgb[];
   pants: Rgb[];
-  metal: Rgb[];
+  shoes: Rgb;
+  eyeDark: Rgb;
+  metals: Rgb[];
   eye: Rgb;
   beacon: Rgb;
   cars: Rgb[];
-  glass: Rgb;
+  carGlass: Rgb;
+  tire: Rgb;
+  rim: Rgb;
   headlight: Rgb;
   taillight: Rgb;
+  parcel: Rgb;
+  /** How strongly the city fades under page content. */
+  dim: number;
 }
 
 export const DARK: Palette = {
+  night: true,
   bg: [26, 25, 23],
   ink: [255, 247, 240],
-  inkMix: 0.42,
-  tileMix: 0.9,
-  far: [40, 39, 42],
-  farLit: [112, 92, 64],
+  star: [255, 247, 240],
+  moon: [240, 232, 212],
+  cloud: [48, 48, 54],
+  cloudShade: [40, 40, 46],
+  bird: [120, 116, 112],
+  far: [36, 36, 42],
+  farWindow: [104, 90, 66],
   walls: [
-    [58, 57, 63],
-    [66, 61, 60],
-    [52, 55, 63],
-    [72, 68, 74],
-    [60, 64, 62],
+    [62, 54, 60],
+    [74, 58, 54],
+    [50, 56, 70],
+    [64, 64, 72],
+    [80, 68, 62],
+  ],
+  glass: [
+    [38, 50, 64],
+    [44, 58, 74],
   ],
   windowLit: [
-    [206, 140, 64],
-    [232, 172, 88],
-    [248, 206, 136],
+    [206, 146, 72],
+    [234, 182, 100],
+    [250, 214, 148],
   ],
-  windowDark: [34, 34, 39],
-  litShare: 0.42,
-  roof: [84, 80, 84],
-  sidewalk: [56, 54, 52],
-  curb: [92, 88, 84],
-  road: [36, 35, 34],
-  lane: [190, 176, 120],
-  sky: [255, 247, 240],
-  night: true,
+  windowDark: [28, 30, 38],
+  roof: [92, 88, 94],
+  metalDark: [46, 46, 52],
+  wood: [104, 78, 58],
+  signs: [
+    [255, 92, 124],
+    [90, 220, 255],
+    [255, 190, 70],
+    [150, 250, 140],
+  ],
+  sidewalk: [64, 62, 64],
+  seam: [54, 52, 54],
+  curb: [108, 104, 104],
+  road: [38, 38, 42],
+  roadSpeck: [46, 46, 50],
+  roadLine: [204, 184, 112],
+  crosswalk: [96, 94, 96],
+  pole: [74, 76, 82],
+  lamp: [255, 228, 164],
+  glow: [255, 214, 140],
+  glowAlpha: 0.1,
+  leaves: [
+    [46, 84, 56],
+    [62, 106, 66],
+    [36, 68, 46],
+  ],
+  trunk: [86, 64, 48],
   skins: [
-    [240, 204, 172],
-    [214, 166, 126],
-    [168, 116, 84],
-    [116, 78, 56],
+    [244, 206, 170],
+    [218, 170, 128],
+    [172, 118, 86],
+    [118, 80, 58],
   ],
-  hair: [
-    [40, 32, 28],
-    [92, 60, 36],
-    [200, 160, 96],
-    [160, 70, 40],
-    [210, 210, 214],
+  hairs: [
+    [34, 28, 26],
+    [96, 62, 38],
+    [214, 170, 100],
+    [168, 70, 42],
+    [214, 214, 220],
+    [84, 96, 170],
   ],
   shirts: [
     [232, 96, 56],
-    [96, 150, 220],
-    [122, 190, 122],
-    [232, 200, 92],
-    [188, 122, 204],
-    [226, 222, 214],
-    [80, 190, 184],
+    [86, 142, 220],
+    [110, 186, 120],
+    [236, 198, 84],
+    [184, 116, 204],
+    [228, 224, 214],
+    [70, 184, 176],
+    [220, 70, 90],
   ],
   pants: [
-    [70, 82, 116],
-    [62, 62, 68],
-    [124, 104, 82],
-    [44, 48, 64],
+    [64, 76, 116],
+    [58, 58, 66],
+    [126, 104, 80],
+    [40, 44, 62],
+    [96, 62, 62],
   ],
-  metal: [
-    [150, 160, 172],
-    [196, 200, 206],
-    [124, 134, 146],
-    [176, 166, 150],
+  shoes: [22, 22, 24],
+  eyeDark: [24, 22, 26],
+  metals: [
+    [168, 178, 190],
+    [206, 210, 214],
+    [134, 146, 160],
+    [186, 172, 150],
+    [232, 232, 228],
   ],
-  eye: [110, 232, 230],
-  beacon: [255, 92, 64],
+  eye: [110, 236, 232],
+  beacon: [255, 84, 60],
   cars: [
-    [204, 72, 52],
-    [82, 122, 194],
-    [222, 214, 204],
-    [94, 94, 102],
-    [232, 182, 62],
+    [204, 70, 52],
+    [72, 116, 196],
+    [220, 214, 206],
+    [88, 90, 98],
+    [236, 186, 64],
+    [86, 160, 118],
   ],
-  glass: [70, 96, 120],
-  headlight: [255, 236, 170],
-  taillight: [240, 60, 50],
+  carGlass: [78, 106, 136],
+  tire: [16, 16, 18],
+  rim: [124, 124, 130],
+  headlight: [255, 240, 180],
+  taillight: [240, 52, 50],
+  parcel: [184, 140, 92],
+  dim: 0.82,
 };
 
-/** Paper page: pale washes of each colour with dark glyphs etched on top. */
+/** Daytime on a paper page: pale buildings, reflective glass, no lamps. */
 export const LIGHT: Palette = {
+  night: false,
   bg: [245, 244, 241],
   ink: [38, 37, 35],
-  inkMix: 0.45,
-  tileMix: 0.62,
-  far: [222, 220, 215],
-  farLit: [196, 200, 208],
+  star: [245, 244, 241],
+  moon: [245, 244, 241],
+  cloud: [255, 255, 255],
+  cloudShade: [226, 228, 232],
+  bird: [92, 92, 98],
+  far: [226, 224, 220],
+  farWindow: [206, 210, 218],
   walls: [
-    [176, 172, 166],
-    [168, 172, 180],
-    [186, 176, 166],
-    [160, 158, 156],
-    [172, 180, 172],
+    [204, 186, 172],
+    [182, 188, 202],
+    [212, 202, 188],
+    [176, 174, 178],
+    [198, 176, 164],
+  ],
+  glass: [
+    [166, 194, 220],
+    [184, 208, 230],
   ],
   windowLit: [
-    [120, 150, 186],
-    [140, 172, 206],
-    [176, 200, 224],
+    [146, 180, 212],
+    [172, 202, 228],
+    [204, 222, 238],
   ],
-  windowDark: [96, 100, 110],
-  litShare: 0.5,
-  roof: [130, 126, 122],
-  sidewalk: [206, 203, 198],
-  curb: [150, 146, 140],
-  road: [168, 166, 162],
-  lane: [250, 246, 236],
-  sky: [150, 158, 168],
-  night: false,
+  windowDark: [102, 112, 130],
+  roof: [156, 150, 146],
+  metalDark: [112, 112, 120],
+  wood: [150, 112, 82],
+  signs: [
+    [214, 72, 92],
+    [46, 140, 190],
+    [216, 150, 40],
+    [80, 160, 92],
+  ],
+  sidewalk: [218, 214, 208],
+  seam: [202, 198, 192],
+  curb: [172, 168, 162],
+  road: [158, 158, 162],
+  roadSpeck: [150, 150, 154],
+  roadLine: [252, 244, 206],
+  crosswalk: [236, 234, 230],
+  pole: [120, 122, 128],
+  lamp: [206, 206, 206],
+  glow: [255, 255, 255],
+  glowAlpha: 0,
+  leaves: [
+    [96, 156, 96],
+    [122, 178, 110],
+    [80, 136, 84],
+  ],
+  trunk: [128, 98, 72],
   skins: [
-    [232, 188, 150],
-    [204, 150, 108],
-    [156, 102, 70],
-    [104, 68, 46],
+    [240, 198, 160],
+    [214, 162, 120],
+    [166, 110, 78],
+    [112, 74, 52],
   ],
-  hair: [
+  hairs: [
     [40, 32, 28],
-    [92, 60, 36],
-    [190, 146, 80],
-    [150, 62, 34],
-    [150, 150, 156],
+    [100, 64, 38],
+    [204, 160, 90],
+    [160, 66, 38],
+    [170, 170, 176],
+    [70, 84, 160],
   ],
   shirts: [
-    [214, 70, 36],
-    [58, 112, 196],
-    [72, 150, 84],
-    [214, 168, 40],
-    [150, 80, 176],
-    [60, 60, 66],
+    [218, 78, 42],
+    [60, 116, 200],
+    [76, 156, 92],
+    [222, 172, 46],
+    [152, 86, 180],
+    [70, 70, 78],
     [36, 150, 146],
+    [200, 50, 72],
   ],
   pants: [
-    [50, 62, 100],
-    [62, 62, 68],
-    [110, 88, 64],
-    [36, 40, 54],
+    [52, 64, 104],
+    [64, 64, 72],
+    [116, 92, 68],
+    [36, 40, 56],
+    [96, 56, 56],
   ],
-  metal: [
-    [116, 128, 142],
-    [150, 156, 164],
-    [92, 104, 118],
-    [146, 132, 112],
+  shoes: [36, 34, 36],
+  eyeDark: [30, 28, 30],
+  metals: [
+    [150, 162, 176],
+    [192, 198, 206],
+    [120, 132, 148],
+    [172, 156, 134],
+    [222, 222, 218],
   ],
-  eye: [0, 150, 160],
-  beacon: [226, 56, 32],
+  eye: [0, 168, 180],
+  beacon: [232, 60, 40],
   cars: [
-    [196, 58, 40],
-    [56, 96, 172],
-    [150, 146, 140],
-    [70, 70, 78],
-    [214, 160, 40],
+    [200, 60, 42],
+    [58, 98, 176],
+    [196, 192, 186],
+    [76, 78, 86],
+    [222, 168, 44],
+    [70, 146, 102],
   ],
-  glass: [140, 170, 196],
-  headlight: [240, 200, 90],
-  taillight: [220, 40, 30],
+  carGlass: [130, 162, 192],
+  tire: [34, 34, 38],
+  rim: [150, 150, 156],
+  headlight: [250, 236, 170],
+  taillight: [220, 44, 36],
+  parcel: [180, 136, 88],
+  dim: 0.84,
 };
-
-export const mix = (a: Rgb, b: Rgb, k: number): Rgb => [
-  (a[0] + (b[0] - a[0]) * k) | 0,
-  (a[1] + (b[1] - a[1]) * k) | 0,
-  (a[2] + (b[2] - a[2]) * k) | 0,
-];
 
 export const shade = (c: Rgb, k: number): Rgb => [
   Math.min(255, c[0] * k) | 0,
@@ -202,4 +286,8 @@ export const shade = (c: Rgb, k: number): Rgb => [
   Math.min(255, c[2] * k) | 0,
 ];
 
-export const css = (c: Rgb) => `rgb(${c[0]},${c[1]},${c[2]})`;
+export const mix = (a: Rgb, b: Rgb, k: number): Rgb => [
+  (a[0] + (b[0] - a[0]) * k) | 0,
+  (a[1] + (b[1] - a[1]) * k) | 0,
+  (a[2] + (b[2] - a[2]) * k) | 0,
+];
