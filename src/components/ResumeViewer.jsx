@@ -26,8 +26,8 @@ export default function ResumeViewer({ file }) {
       <Document
         file={file}
         onLoadSuccess={({ numPages }) => setNumPages(numPages)}
-        loading={<p role="status" className="py-12 text-center font-body">Loading resume…</p>}
-        error={<p role="alert" className="py-12 text-center font-body">Unable to display the resume. Please use the download link above.</p>}
+        loading={<p role="status" className="py-12 text-center font-mono text-[13px] text-muted">Loading resume…</p>}
+        error={<p role="alert" className="py-12 text-center font-mono text-[13px] text-muted">Unable to display the resume. Please use the download link above.</p>}
         className="space-y-6"
       >
         {width > 0 && Array.from({ length: numPages }, (_, index) => (
@@ -35,8 +35,8 @@ export default function ResumeViewer({ file }) {
             key={index + 1}
             pageNumber={index + 1}
             width={width}
-            className="overflow-hidden bg-white shadow-md"
-            loading={<p role="status" className="py-12 text-center font-body">Loading page…</p>}
+            className="overflow-hidden rounded-[3px] bg-white"
+            loading={<p role="status" className="py-12 text-center font-mono text-[13px] text-muted">Loading page…</p>}
           />
         ))}
       </Document>

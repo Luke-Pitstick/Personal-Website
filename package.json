@@ -3,12 +3,8 @@
   "type": "module",
   "version": "0.0.1",
   "scripts": {
-    "generate:hero-fallback": "node scripts/generate-dithered-background.mjs",
-    "generate:hero-paper": "node scripts/generate-hero-paper.mjs",
-    "generate:hero-portrait": "node scripts/generate-hero-portrait.mjs",
-    "verify:hero-crop": "node scripts/verify-hero-crop.mjs",
     "dev": "astro dev",
-    "build": "npm run generate:hero-paper && npm run generate:hero-portrait && astro build && node scripts/prune-hero-source.mjs",
+    "build": "astro build",
     "preview": "astro preview",
     "deploy": "npx vercel --prod",
     "deploy:preview": "npx vercel",
@@ -16,22 +12,16 @@
   },
   "dependencies": {
     "@astrojs/react": "^4.4.2",
-    "@dithered-particle-canvas/react": "file:vendor/dithered-particle-canvas-react",
     "@tailwindcss/vite": "^4.1.17",
     "@types/react": "^19.2.6",
     "@types/react-dom": "^19.2.3",
     "astro": "^5.15.9",
-    "clsx": "^2.1.1",
-    "lucide-react": "^0.554.0",
-    "motion": "^12.39.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-pdf": "^10.2.0",
-    "tailwind-merge": "^3.4.0",
     "tailwindcss": "^4.1.17"
   },
   "devDependencies": {
-    "baseline-browser-mapping": "^2.10.40",
-    "sharp": "^0.34.5"
+    "baseline-browser-mapping": "^2.10.40"
   }
 }

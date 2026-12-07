@@ -1,0 +1,51 @@
+---
+import { NAV } from '../data/site.js';
+
+const path = Astro.url.pathname.replace(/\/?$/, '/');
+// A post still counts as being in the blog.
+const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+const item = 'outline-none transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100 focus-visible:underline underline-offset-4';
+---
+
+<nav
+  aria-label="Main"
+  data-city-avoid
+  data-city-ignore
+  class="fixed inset-x-0 top-0 z-30 flex items-center justify-center gap-5 pt-7 font-mono text-[13px] lowercase text-foreground sm:gap-8 sm:pt-8"
+>
+  {
+    NAV.map(({ label, href }) => (
+      <a
+        href={href}
+        aria-current={isActive(href) ? 'page' : undefined}
+        class:list={[item, isActive(href) ? 'opacity-100 font-semibold' : 'opacity-50']}
+      >
+        {label}
+      </a>
+    ))
+  }
+  <button type="button" id="theme-toggle" aria-label="Toggle theme" class:list={[item, 'cursor-pointer opacity-50 -m-3 p-3']}>
+    <!-- Both icons render and CSS picks one, so the markup doesn't depend on the theme. -->
+    <svg class="dark:hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">
+      <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"></path>
+    </svg>
+    <svg class="hidden dark:block" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4"></circle>
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+    </svg>
+  </button>
+</nav>
+
+<script>
+  const toggle = document.getElementById('theme-toggle');
+  toggle?.addEventListener('click', () => {
+    const root = document.documentElement;
+    const next = root.classList.contains('dark') ? 'light' : 'dark';
+    root.classList.toggle('dark', next === 'dark');
+    root.classList.toggle('light', next === 'light');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#1a1917' : '#f5f4f1');
+    try {
+      localStorage.setItem('theme', next);
+    } catch {}
+  });
+</script>

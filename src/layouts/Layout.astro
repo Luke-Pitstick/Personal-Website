@@ -1,43 +1,57 @@
 ---
 import '../styles/global.css';
-import Navbar from '../components/Navbar.jsx';
+import TopNav from '../components/TopNav.astro';
 
 interface Props {
-	title: string;
-    description?: string;
+  title: string;
+  description?: string;
+  /** The home page is one screen with no scrolling. */
+  fullscreen?: boolean;
 }
 
-const { title, description = "Luke Pitstick - Developer & Student" } = Astro.props;
+const { title, description = 'Luke Pitstick: AI/ML and software engineering.', fullscreen = false } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="description" content={description} />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="theme-color" content="#f8f7f1" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="apple-touch-icon" href="/favicon.svg" />
-		<meta name="generator" content={Astro.generator} />
-        
-        <!-- Google Fonts -->
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Nunito:wght@300;400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-        <noscript>
-            <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Nunito:wght@300;400;600;700&display=swap" rel="stylesheet">
-        </noscript>
-
-		<slot name="head" />
-		<title>{title}</title>
-	</head>
-	<body class="relative min-h-screen selection:bg-[#ffda18] selection:text-[#101617]">
-		<a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[999] focus:rounded-lg focus:border-2 focus:border-[#101617] focus:bg-[#faf9f4] focus:px-4 focus:py-2 focus:font-bold focus:text-[#101617] focus:shadow-[4px_4px_0_0_rgba(255,58,18,0.9)]">
-			Skip to Content
-		</a>
-		<div class="pointer-events-none fixed inset-0 -z-10 bg-[#f8f7f1]"></div>
-		<Navbar client:load />
-		<slot />
-	</body>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="description" content={description} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1a1917" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <meta name="generator" content={Astro.generator} />
+    <!-- Sets the saved theme before first paint, so a light-mode visitor never sees a dark flash. -->
+    <script is:inline>
+      (() => {
+        let theme = 'dark';
+        try {
+          theme = localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
+        } catch {}
+        const root = document.documentElement;
+        root.classList.toggle('dark', theme === 'dark');
+        root.classList.toggle('light', theme === 'light');
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1a1917' : '#f5f4f1');
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&family=Geist:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <slot name="head" />
+    <title>{title}</title>
+  </head>
+  <body class:list={['bg-background text-foreground', fullscreen ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh']}>
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-background focus:px-3 focus:py-2 focus:font-mono focus:text-[13px]"
+    >
+      skip to content
+    </a>
+    <TopNav />
+    <slot />
+  </body>
 </html>

@@ -1,97 +1,62 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import Hero from '../components/Hero.jsx';
-import HeroContent from '../components/HeroContent.astro';
-import { AboutIntro, ExperienceSection } from '../components/About.jsx';
-import Projects from '../components/Projects.jsx';
-import Contact from '../components/Contact.jsx';
-
-const portraitSizes = '(min-width: 768px) 280px, 100vw';
-const portraitAvifSrcSet =
-	'/pictureofme-256.avif 256w, /pictureofme-384.avif 384w, /pictureofme-512.avif 512w, /pictureofme-768.avif 768w';
-const ditheredHeroBackgroundSrc = '/background-dithered.webp';
-const ditheredHeroPaperSrc = '/hero-paper.webp';
-const ditheredHeroMountainsSrc = '/hero-mountains.webp';
+import City from '../components/City.astro';
+import Cite from '../components/Cite.astro';
+import { SOCIALS } from '../data/site.js';
 ---
 
-<Layout title="Luke Pitstick | Home">
-	<link
-		slot="head"
-		rel="preload"
-		as="image"
-		type="image/webp"
-		href={ditheredHeroBackgroundSrc}
-	/>
-	<link
-		slot="head"
-		rel="preload"
-		as="image"
-		type="image/webp"
-		href={ditheredHeroPaperSrc}
-		fetchpriority="high"
-	/>
-	<link
-		slot="head"
-		rel="preload"
-		as="image"
-		type="image/webp"
-		href={ditheredHeroMountainsSrc}
-		fetchpriority="low"
-	/>
-	<link
-		slot="head"
-		rel="preload"
-		as="image"
-		type="image/avif"
-		href="/pictureofme-384.avif"
-		imagesrcset={portraitAvifSrcSet}
-		imagesizes={portraitSizes}
-		fetchpriority="high"
-	/>
-	<main id="main-content">
-		<section
-			id="home"
-			class="scroll-mt-16 relative grid min-h-screen overflow-hidden bg-[#f8f7f1] px-4 text-[#101617]"
-		>
-			<div class="dithered-hero dithered-hero--static" aria-hidden="true">
-				<img
-					alt=""
-					class="dithered-hero-paper"
-					decoding="async"
-					fetchpriority="high"
-					height="720"
-					src={ditheredHeroPaperSrc}
-					width="1280"
-				/>
-				<img
-					alt=""
-					class="dithered-hero-mountains"
-					decoding="async"
-					fetchpriority="low"
-					height="720"
-					src={ditheredHeroMountainsSrc}
-					width="1280"
-				/>
-				<div class="dithered-hero-shade"></div>
-			</div>
-			<HeroContent />
-			<Hero client:load />
-		</section>
-		<div class="relative z-10 flex min-h-screen flex-col border-t-4 border-[#101617] bg-[#f8f7f1]/92 shadow-[0_-10px_0_rgba(255,58,18,0.9)] backdrop-blur-sm">
-			<div class="flex flex-1 flex-col">
-				<div id="about" class="scroll-mt-24">
-					<AboutIntro client:visible />
-				</div>
-				<div id="projects" class="scroll-mt-16">
-					<Projects client:visible />
-				</div>
-				<div id="experience" class="scroll-mt-16 flex-1">
-					<ExperienceSection client:visible />
-				</div>
-			</div>
-			<div id="contact" class="mt-auto">
-				<Contact client:visible />
-			</div>
-		</div>
-	</main>
+<Layout title="Luke Pitstick" fullscreen>
+  <div class="relative h-dvh w-full overflow-hidden">
+    <City />
+    <main
+      id="main-content"
+      class="relative z-20 mx-auto flex h-full w-full flex-col justify-end gap-8 px-6 pt-24 pb-[calc(var(--street-h,260px)+2vh)] font-mono text-foreground lg:gap-10 lg:px-[20vw] [@media(max-height:720px)]:gap-5"
+    >
+      <blockquote
+        data-city-avoid
+        class="w-fit text-[13px] lowercase leading-relaxed tracking-[0.02em] opacity-60 lg:text-[14px]"
+      >
+        every city starts<br />as a single block<span
+          aria-hidden="true"
+          class="ml-1 inline-block h-[1em] w-[0.55em] translate-y-[0.15em] animate-blink bg-foreground motion-reduce:animate-none"
+        ></span>
+      </blockquote>
+
+      <div
+        data-city-avoid
+        class="cited-prose flex max-w-[54rem] flex-col gap-3 text-[14px] leading-[1.6] lg:gap-0 lg:text-[15px] lg:leading-[max(22px,3vh)]"
+      >
+        <h1>Hi, I&apos;m Luke.</h1>
+        <p>
+          CS &amp; Political Science @ <Cite source="cu">CU Boulder</Cite>, building AI/ML tools for deep technical
+          problems.
+        </p>
+        <p>
+          Currently, Junior Data Manager @ <Cite source="noaa">NOAA</Cite>. Before that,
+          <Cite source="wattbyte">WattByte Nexus</Cite> (AI/ML intern), <Cite source="rcv">RCV for Longmont</Cite>, and
+          <Cite source="bsecur">B-Secur</Cite>.
+        </p>
+        <p>
+          Winning a few <Cite source="hackathons">hackathons</Cite> along the way. Seeking Summer 2027 internships.
+        </p>
+        <p class="mt-2 lg:mt-[1.5vh]">
+          {
+            SOCIALS.map(({ label, href }, i) => (
+              <span>
+                {i > 0 && <span class="opacity-40"> / </span>}
+                <a
+                  href={href}
+                  target={href.startsWith('http') ? '_blank' : undefined}
+                  rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
+                  class="ink-link opacity-60 hover:opacity-100 focus-visible:opacity-100"
+                >
+                  {label}
+                </a>
+              </span>
+            ))
+          }
+        </p>
+      </div>
+    </main>
+  </div>
 </Layout>

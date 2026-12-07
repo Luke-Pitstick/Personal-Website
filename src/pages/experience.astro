@@ -1,0 +1,40 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { EXPERIENCE, RESUME_URL } from '../data/site.js';
+---
+
+<Layout title="Experience | Luke Pitstick" description="Luke Pitstick's experience in AI/ML, data engineering, and software.">
+  <main id="main-content" class="mx-auto w-full px-6 pt-32 pb-24 text-foreground lg:px-[20vw] lg:pt-40">
+    <h1 class="font-mono text-[13px] lowercase opacity-60">experience</h1>
+    <ol class="mt-10 flex flex-col gap-12">
+      {
+        EXPERIENCE.map((e) => (
+          <li class="grid gap-2 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-10">
+            <p class="font-mono text-[12px] leading-[1.9] text-muted">{e.period}</p>
+            <div class="max-w-[42rem]">
+              <h2 class="font-sans text-[15px]">
+                {e.role} <span class="text-muted">@ {e.company}</span>
+              </h2>
+              <p class="mt-0.5 font-mono text-[11px] text-muted">{e.location}</p>
+              <ul class="mt-3 flex flex-col gap-1.5 font-sans text-[14px] leading-relaxed text-muted">
+                {e.highlights.map((h) => (
+                  <li class="relative pl-4 before:absolute before:left-0 before:content-['–']">{h}</li>
+                ))}
+              </ul>
+              {e.link && (
+                <a href={e.link.href} class="ink-link mt-3 inline-block font-mono text-[12px] lowercase">
+                  {e.link.label} →
+                </a>
+              )}
+            </div>
+          </li>
+        ))
+      }
+    </ol>
+    <p class="mt-16 font-mono text-[12px] lowercase text-muted">
+      the full story is in my <a href="/resume/" class="ink-link text-foreground">resume</a>
+      <span class="opacity-50"> / </span>
+      <a href={RESUME_URL} download class="ink-link text-foreground">download pdf</a>
+    </p>
+  </main>
+</Layout>

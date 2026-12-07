@@ -1,0 +1,99 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { PROJECTS } from '../data/site.js';
+---
+
+<Layout title="Projects | Luke Pitstick" description="Projects by Luke Pitstick: computer vision, forecasting, ML, and developer tools.">
+  <main id="main-content" class="min-h-dvh pt-24 text-foreground lg:flex lg:h-dvh lg:flex-col lg:justify-center lg:overflow-hidden lg:pt-16">
+    <h1 class="sr-only">Projects</h1>
+    <!-- One strip that starts on the page's left column and runs off the right edge; a vertical scroll moves it sideways. -->
+    <ol
+      id="strip"
+      class="flex flex-col gap-12 px-6 pb-20 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-[20vw] lg:pb-0 lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden"
+    >
+      {
+        PROJECTS.map((p) => (
+          <li class="group shrink-0 lg:w-[min(58vw,96vh)]">
+            <a href={p.link} target="_blank" rel="noopener noreferrer" class="block outline-none">
+              <div class="aspect-[3/2] overflow-hidden rounded-[3px] bg-foreground/[0.06]">
+                <img
+                  src={p.image}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  class="h-full w-full object-cover transition-[transform,opacity] duration-500 group-hover:scale-[1.015] group-focus-visible:scale-[1.015]"
+                />
+              </div>
+              <div class="mt-3 flex items-baseline gap-2.5">
+                <h2 class="font-sans text-[15px] group-hover:underline group-focus-visible:underline underline-offset-4 decoration-foreground/30">
+                  {p.title}
+                </h2>
+                <span class="font-mono text-[11px] text-muted">{p.kind}</span>
+              </div>
+              <p class="mt-1 max-w-[46rem] font-sans text-[14px] text-muted">{p.description}</p>
+            </a>
+            <p class="mt-2 font-mono text-[11px] lowercase text-muted">
+              {p.tags.join(' · ')}
+              {p.github && p.github !== p.link && (
+                <>
+                  <span class="opacity-50"> / </span>
+                  <a href={p.github} target="_blank" rel="noopener noreferrer" class="ink-link">
+                    source
+                  </a>
+                </>
+              )}
+            </p>
+          </li>
+        ))
+      }
+    </ol>
+  </main>
+</Layout>
+
+<script>
+  const strip = document.getElementById('strip');
+  const desktop = window.matchMedia('(min-width: 1024px)');
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let target = 0;
+  let raf = 0;
+
+  const glide = () => {
+    if (!strip) return;
+    const before = strip.scrollLeft;
+    strip.scrollLeft += (target - before) * 0.18;
+    // Scroll positions round to whole pixels, so the last small steps stall short of the target.
+    if (Math.abs(strip.scrollLeft - before) < 0.5) {
+      strip.scrollLeft = target;
+      raf = 0;
+      return;
+    }
+    raf = requestAnimationFrame(glide);
+  };
+
+  const glideBy = (delta: number) => {
+    if (!strip) return;
+    const max = strip.scrollWidth - strip.clientWidth;
+    target = Math.max(0, Math.min(max, (raf ? target : strip.scrollLeft) + delta));
+    if (still.matches) strip.scrollLeft = target;
+    else if (!raf) raf = requestAnimationFrame(glide);
+  };
+
+  // A vertical wheel turns into a sideways glide; sideways swipes stay with the browser.
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (!desktop.matches || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      glideBy(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY);
+    },
+    { passive: false }
+  );
+
+  const KEYS: Record<string, number> = { ArrowRight: 0.1, ArrowDown: 0.1, ArrowLeft: -0.1, ArrowUp: -0.1, PageDown: 0.8, PageUp: -0.8 };
+  window.addEventListener('keydown', (e) => {
+    const step = KEYS[e.key];
+    if (!strip || !desktop.matches || step === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    glideBy(step * strip.clientWidth);
+  });
+</script>

@@ -1,0 +1,37 @@
+---
+import { SOURCES } from '../data/site.js';
+
+interface Props {
+  source: keyof typeof SOURCES;
+}
+
+const src = SOURCES[Astro.props.source];
+const external = src.href?.startsWith('http');
+---
+
+<span class="cite relative inline-block">
+  <a
+    href={src.href}
+    target={external ? '_blank' : undefined}
+    rel={external ? 'noopener noreferrer' : undefined}
+    class="ink-link"
+    aria-describedby={`cite-${Astro.props.source}`}><slot /></a
+  >
+  <span
+    id={`cite-${Astro.props.source}`}
+    role="tooltip"
+    class="cite-card pointer-events-none absolute bottom-[calc(100%+10px)] left-0 z-40 hidden w-[300px] rounded-xl border border-foreground/10 bg-background/95 p-3.5 font-sans text-[13px] leading-snug text-foreground shadow-[0_8px_30px_rgb(0_0_0/0.18)] backdrop-blur md:block"
+  >
+    <span class="flex items-center justify-between gap-3">
+      <span class="flex items-center gap-2">
+        <span class="flex size-4 items-center justify-center rounded bg-foreground/12 font-mono text-[10px] opacity-80">
+          {src.name.charAt(0)}
+        </span>
+        <span class="font-medium">{src.name}</span>
+      </span>
+      <span class="font-mono text-[11px] text-muted">{src.dates}</span>
+    </span>
+    <span class="mt-2.5 block font-medium">{src.role}</span>
+    <span class="mt-1 block text-muted">{src.summary}</span>
+  </span>
+</span>
