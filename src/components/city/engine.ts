@@ -8,7 +8,6 @@ import { SIZE, drawSprite, type Kind, type Look, type WalkerKind } from './sprit
  * up with nearest-neighbour sampling. The buildings and street are baked once; only what moves is redrawn.
  */
 
-export type CityStats = { people: number; robots: number };
 type Box = { left: number; top: number; right: number; bottom: number };
 
 const STEP = 1 / 60;
@@ -31,7 +30,6 @@ const GREETINGS: Record<WalkerKind, string[]> = {
   courier: ['beep', '<3', 'hi'],
 };
 const HUMANS = new Set<Kind>(['person', 'kid']);
-const ROBOTS = new Set<Kind>(['biped', 'roller', 'dog', 'courier', 'drone']);
 const VEHICLES = new Set<Kind>(['car', 'robotaxi', 'bus']);
 // Traffic light cycle, in seconds: green, then amber, then red.
 const LIGHT_CYCLE = [8, 2, 6];
@@ -95,6 +93,7 @@ export class CityEngine {
   private gy = 0;
   private crossX = 0;
   private billboards = 0;
+  private litRand = rng(1);
 
   private windows: Win[] = [];
   private beacons: { x: number; y: number; phase: number }[] = [];
@@ -120,7 +119,6 @@ export class CityEngine {
   private frames = 0;
   private visible = true;
   private disposed = false;
-  private reported = { people: -1, robots: -1 };
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private resizeObserver = new ResizeObserver(() => this.resize());
   private intersectionObserver = new IntersectionObserver(([entry]) => {
@@ -129,10 +127,7 @@ export class CityEngine {
   });
   private themeObserver = new MutationObserver(() => this.syncTheme());
 
-  constructor(
-    private canvas: HTMLCanvasElement,
-    private onStats: (stats: CityStats) => void
-  ) {
+  constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
     this.cityCtx = this.city.getContext('2d')!;
     this.palette = document.documentElement.classList.contains('dark') ? DARK : LIGHT;
@@ -197,7 +192,6 @@ export class CityEngine {
     this.build();
     this.populate();
     this.measureContent(true);
-    this.report();
     if (this.reducedMotion.matches) this.drawStill();
   }
 
@@ -225,7 +219,6 @@ export class CityEngine {
     if (steps === MAX_STEPS) this.acc = 0;
     if (++this.frames % MEASURE_EVERY_FRAMES === 0) this.measureContent(false);
     this.render();
-    this.report();
     this.raf = requestAnimationFrame(this.frame);
   };
 
@@ -234,20 +227,8 @@ export class CityEngine {
     if (this.time < 3) for (let i = 0; i < 180; i++) this.step(STEP);
     this.measureContent(false);
     this.render();
-    this.report();
   }
 
-  private report() {
-    let people = 0;
-    let robots = 0;
-    for (const a of this.agents) {
-      if (HUMANS.has(a.kind)) people++;
-      else if (ROBOTS.has(a.kind)) robots++;
-    }
-    if (people === this.reported.people && robots === this.reported.robots) return;
-    this.reported = { people, robots };
-    this.onStats(this.reported);
-  }
 
   /** Content over the city carries data-city-avoid; the city fades beneath it so the text stays readable. */
   private measureContent(force: boolean) {
@@ -295,6 +276,7 @@ export class CityEngine {
     this.beacons = [];
     this.billboards = 0;
     const rand = rng(W * 131 + H);
+    this.litRand = rng(W * 7 + H * 3);
 
     // Far skyline: quiet blocks with the odd lit window and a few spires.
     for (let x = -Math.floor(rand() * 10); x < W; ) {
@@ -362,8 +344,9 @@ export class CityEngine {
     });
   }
 
-  private addWindow(x: number, y: number, w: number, h: number, rand: () => number, litShare = 0.42) {
-    const win = { x, y, w, h, lit: rand() < litShare, tone: rand() };
+  private addWindow(x: number, y: number, w: number, h: number, _rand: () => number, litShare = 0.42) {
+    // Which windows are lit comes from its own generator, so day and night share the exact same buildings.
+    const win = { x, y, w, h, lit: this.litRand() < litShare, tone: this.litRand() };
     this.windows.push(win);
     this.paintWindow(win);
   }
@@ -613,7 +596,7 @@ export class CityEngine {
   }
 
   private render() {
-    const { ctx, W, H, gy, palette: p, time } = this;
+    const { ctx, W, H, palette: p, time } = this;
     if (W === 0) return;
     this.rect(0, 0, W, H, p.bg);
 
@@ -694,9 +677,9 @@ export class CityEngine {
     // The city fades under page content, in a few hard steps.
     for (const b of this.avoid) {
       for (const [pad, alpha] of [
-        [6, 0.3],
-        [3, 0.42],
-        [0, 0.55],
+        [4, 0.25],
+        [2, 0.35],
+        [0, 0.5],
       ] as const) {
         this.rect(b.left - pad, b.top - pad, b.right - b.left + pad * 2, b.bottom - b.top + pad * 2, p.bg, alpha * p.dim / 0.84);
       }
@@ -1050,6 +1033,5 @@ export class CityEngine {
     // Keep the street from filling up: the oldest walker heads home.
     const walkers = this.agents.filter((a) => !VEHICLES.has(a.kind));
     if (walkers.length > MAX_WALKERS) this.agents.splice(this.agents.indexOf(walkers[0]), 1);
-    this.report();
   };
 }

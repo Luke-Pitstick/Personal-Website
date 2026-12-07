@@ -83,6 +83,13 @@ body {
     color: var(--foreground-color);
   }
   .cite-card {
+    pointer-events: none;
+  }
+  .cite:hover .cite-card,
+  .cite:focus-within .cite-card {
+    pointer-events: auto;
+  }
+  .cite-card {
     opacity: 0;
     visibility: hidden;
     transform: translateY(4px);

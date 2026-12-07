@@ -40,14 +40,14 @@ export const SOURCES = {
     role: 'AI/ML Engineer Intern',
     dates: 'Jun 2026 – Aug 2026',
     summary: 'Simulating power line dynamics with ML to help prevent wildfires.',
-    href: '/experience/',
+    href: 'https://www.wattbyte-nexus.com/',
   },
   bsecur: {
     name: 'B-Secur',
     role: 'Software Developer Intern',
     dates: 'Jul 2024 – Aug 2024',
     summary: 'Spring Boot internal tools supporting CI/CD operations.',
-    href: '/experience/',
+    href: 'https://www.b-secur.com/',
   },
   rcv: {
     name: 'RCV for Longmont',

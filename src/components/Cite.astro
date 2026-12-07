@@ -5,33 +5,39 @@ interface Props {
   source: keyof typeof SOURCES;
 }
 
-const src = SOURCES[Astro.props.source];
-const external = src.href?.startsWith('http');
+const id = Astro.props.source;
+const src = SOURCES[id];
+const external = src.href.startsWith('http');
+const target = external ? '_blank' : undefined;
+const rel = external ? 'noopener noreferrer' : undefined;
+const label = external ? new URL(src.href).hostname.replace(/^www\./, '') : src.href.replaceAll('/', '');
 ---
 
 <span class="cite relative inline-block">
-  <a
-    href={src.href}
-    target={external ? '_blank' : undefined}
-    rel={external ? 'noopener noreferrer' : undefined}
-    class="ink-link"
-    aria-describedby={`cite-${Astro.props.source}`}><slot /></a
-  >
-  <span
-    id={`cite-${Astro.props.source}`}
-    role="tooltip"
-    class="cite-card pointer-events-none absolute bottom-[calc(100%+10px)] left-0 z-40 hidden w-[300px] rounded-xl border border-foreground/10 bg-background/95 p-3.5 font-sans text-[13px] leading-snug text-foreground shadow-[0_8px_30px_rgb(0_0_0/0.18)] backdrop-blur md:block"
-  >
-    <span class="flex items-center justify-between gap-3">
-      <span class="flex items-center gap-2">
-        <span class="flex size-4 items-center justify-center rounded bg-foreground/12 font-mono text-[10px] opacity-80">
-          {src.name.charAt(0)}
+  <a href={src.href} target={target} rel={rel} class="ink-link" aria-describedby={`cite-${id}`}><slot /></a>
+  <!-- The padding bridges the gap above the mention, so the pointer can travel up onto the card and click it. -->
+  <span class="cite-card absolute bottom-full left-0 z-40 hidden pb-2.5 md:block">
+    <a
+      id={`cite-${id}`}
+      role="tooltip"
+      href={src.href}
+      target={target}
+      rel={rel}
+      tabindex="-1"
+      class="block w-[300px] rounded-xl border border-foreground/10 bg-background/95 p-3.5 font-sans text-[13px] leading-snug text-foreground no-underline shadow-[0_8px_30px_rgb(0_0_0/0.18)] backdrop-blur transition-colors hover:border-foreground/25"
+    >
+      <span class="flex items-center justify-between gap-3">
+        <span class="flex items-center gap-2">
+          <span class="flex size-4 items-center justify-center rounded bg-foreground/12 font-mono text-[10px] opacity-80">
+            {src.name.charAt(0)}
+          </span>
+          <span class="font-medium">{src.name}</span>
         </span>
-        <span class="font-medium">{src.name}</span>
+        <span class="font-mono text-[11px] text-muted">{src.dates}</span>
       </span>
-      <span class="font-mono text-[11px] text-muted">{src.dates}</span>
-    </span>
-    <span class="mt-2.5 block font-medium">{src.role}</span>
-    <span class="mt-1 block text-muted">{src.summary}</span>
+      <span class="mt-2.5 block font-medium">{src.role}</span>
+      <span class="mt-1 block text-muted">{src.summary}</span>
+      <span class="mt-2.5 block font-mono text-[11px] text-muted">{label} {external ? '↗' : '→'}</span>
+    </a>
   </span>
 </span>

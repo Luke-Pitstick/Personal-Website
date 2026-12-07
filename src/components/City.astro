@@ -1,45 +1,12 @@
 ---
-/** The animated city behind the home page, with a quiet count of who's out on the street. */
+/** The animated city behind the home page. */
 ---
 
 <canvas id="city" aria-hidden="true" class="pointer-events-none absolute bottom-0 left-0 [image-rendering:pixelated]"></canvas>
-<div
-  id="city-stats"
-  data-city-avoid
-  aria-hidden="true"
-  class="absolute right-6 top-8 hidden font-mono text-[11px] leading-relaxed tabular-nums lg:right-[20vw] sm:block"
->
-  <div class="opacity-[0.32]" title="people"><span data-people>0</span></div>
-  <div class="opacity-[0.32] transition-opacity duration-500" title="robots"><span data-robots>0</span></div>
-</div>
 
 <script>
   import { CityEngine } from './city/engine';
 
   const canvas = document.getElementById('city') as HTMLCanvasElement | null;
-  const stats = document.getElementById('city-stats');
-  const people = stats?.querySelector('[data-people]');
-  const robots = stats?.querySelector('[data-robots]');
-  let lastRobots = -1;
-
-  if (canvas) {
-    new CityEngine(
-      canvas,
-      (s) => {
-        if (people) people.textContent = String(s.people);
-        if (robots) robots.textContent = String(s.robots);
-        // The robot count flashes when it changes, tying a click on the street to the number.
-        const line = robots?.parentElement;
-        if (line && lastRobots !== -1 && s.robots !== lastRobots) {
-          line.style.transition = 'none';
-          line.style.opacity = '1';
-          requestAnimationFrame(() => {
-            line.style.transition = '';
-            line.style.opacity = '';
-          });
-        }
-        lastRobots = s.robots;
-      }
-    );
-  }
+  if (canvas) new CityEngine(canvas);
 </script>

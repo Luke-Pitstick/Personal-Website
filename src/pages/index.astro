@@ -10,21 +10,11 @@ import { SOCIALS } from '../data/site.js';
     <City />
     <main
       id="main-content"
-      class="relative z-20 mx-auto flex h-full w-full flex-col justify-end gap-8 px-6 pt-28 pb-12 font-mono text-foreground lg:gap-10 lg:px-[20vw] lg:pt-32 lg:pb-32 [@media(max-height:720px)]:gap-5 [@media(max-height:720px)]:pb-12"
+      class="absolute bottom-0 left-0 z-20 flex w-full max-w-[31rem] flex-col gap-5 px-6 pb-8 font-mono text-foreground sm:px-10 sm:pb-10"
     >
-      <blockquote
-        data-city-avoid
-        class="w-fit text-[13px] lowercase leading-relaxed tracking-[0.02em] opacity-60 lg:text-[14px]"
-      >
-        every city starts<br />as a single block<span
-          aria-hidden="true"
-          class="ml-1 inline-block h-[1em] w-[0.55em] translate-y-[0.15em] animate-blink bg-foreground motion-reduce:animate-none"
-        ></span>
-      </blockquote>
-
       <div
         data-city-avoid
-        class="cited-prose flex max-w-[54rem] flex-col gap-3 text-[14px] leading-[1.6] lg:gap-0 lg:text-[15px] lg:leading-[max(22px,3vh)]"
+        class="cited-prose flex flex-col gap-2.5 text-[13px] leading-[1.6] sm:text-[14px]"
       >
         <h1>Hi, I&apos;m Luke.</h1>
         <p>
@@ -39,7 +29,7 @@ import { SOCIALS } from '../data/site.js';
         <p>
           Winning a few <Cite source="hackathons">hackathons</Cite> along the way. Seeking Summer 2027 internships.
         </p>
-        <p class="mt-2 lg:mt-[1.5vh]">
+        <p class="mt-1.5">
           {
             SOCIALS.map(({ label, href }, i) => (
               <span>
