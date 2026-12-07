@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import TopNav from '../components/TopNav.astro';
+import sunSource from '../lib/sun.js?raw';
 
 interface Props {
   title: string;
@@ -8,6 +9,21 @@ interface Props {
   /** The home page is one screen with no scrolling. */
   fullscreen?: boolean;
 }
+
+// The sun calculation, inlined so the theme is right before first paint.
+const sunScript = sunSource.replace('export function', 'function');
+const themeScript = `(() => {
+  ${sunScript}
+  let theme = austinSun(new Date()).alt > -1 ? 'light' : 'dark';
+  try {
+    const chosen = sessionStorage.getItem('theme');
+    if (chosen === 'light' || chosen === 'dark') theme = chosen;
+  } catch {}
+  const root = document.documentElement;
+  root.classList.toggle('dark', theme === 'dark');
+  root.classList.toggle('light', theme === 'light');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1a1917' : '#f5f4f1');
+})();`;
 
 const { title, description = 'Luke Pitstick: AI/ML and software engineering.', fullscreen = false } = Astro.props;
 ---
@@ -22,19 +38,9 @@ const { title, description = 'Luke Pitstick: AI/ML and software engineering.', f
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/favicon.svg" />
     <meta name="generator" content={Astro.generator} />
-    <!-- Sets the saved theme before first paint, so a light-mode visitor never sees a dark flash. -->
-    <script is:inline>
-      (() => {
-        let theme = 'dark';
-        try {
-          theme = localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
-        } catch {}
-        const root = document.documentElement;
-        root.classList.toggle('dark', theme === 'dark');
-        root.classList.toggle('light', theme === 'light');
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1a1917' : '#f5f4f1');
-      })();
-    </script>
+    <!-- Light while the sun is up over Austin, dark after sunset, unless the visitor picked one this session. Set
+         before first paint so there is no flash. -->
+    <script is:inline set:html={themeScript} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

@@ -1,25 +1,33 @@
-export type Rgb = [number, number, number];
+import type { Env, Rgb } from './env';
 
+export type { Rgb };
+
+/**
+ * The city's colours. BASE is the city at midday; `derive` relights it for a moment in time by multiplying every
+ * surface by the ambient light and switching on whatever glows. So day and night are the same city.
+ */
 export interface Palette {
-  night: boolean;
-  bg: Rgb;
-  /** Bubble fill and other marks that read against the page. */
-  ink: Rgb;
-  star: Rgb;
-  moon: Rgb;
-  cloud: Rgb;
-  cloudShade: Rgb;
-  bird: Rgb;
+  /** City lights, 0 (off) to 1 (fully on). */
+  lights: number;
   far: Rgb;
   farWindow: Rgb;
   walls: Rgb[];
   glass: Rgb[];
+  /** Lit windows: sun glints by day, warm rooms at night. */
   windowLit: Rgb[];
   windowDark: Rgb;
   roof: Rgb;
   metalDark: Rgb;
   wood: Rgb;
+  granite: Rgb;
+  limestone: Rgb;
+  /** A floodlit landmark, and a tower crown, at their current brightness. */
+  floodlit: Rgb;
+  crown: Rgb;
+  burntOrange: Rgb;
   signs: Rgb[];
+  /** The same signs at full neon brightness, for glow. */
+  neon: Rgb[];
   sidewalk: Rgb;
   seam: Rgb;
   curb: Rgb;
@@ -30,9 +38,13 @@ export interface Palette {
   pole: Rgb;
   lamp: Rgb;
   glow: Rgb;
-  glowAlpha: number;
   leaves: Rgb[];
   trunk: Rgb;
+  snow: Rgb;
+  cloud: Rgb;
+  cloudShade: Rgb;
+  rain: Rgb;
+  bird: Rgb;
   skins: Rgb[];
   hairs: Rgb[];
   shirts: Rgb[];
@@ -49,236 +61,121 @@ export interface Palette {
   headlight: Rgb;
   taillight: Rgb;
   parcel: Rgb;
-  /** How strongly the city fades under page content. */
-  dim: number;
+  /** Speech bubbles read the same at any hour. */
+  ink: Rgb;
+  paper: Rgb;
 }
 
-export const DARK: Palette = {
-  night: true,
-  bg: [26, 25, 23],
-  ink: [255, 247, 240],
-  star: [255, 247, 240],
-  moon: [240, 232, 212],
-  cloud: [48, 48, 54],
-  cloudShade: [40, 40, 46],
-  bird: [120, 116, 112],
-  far: [36, 36, 42],
-  farWindow: [104, 90, 66],
+const BASE = {
+  far: [150, 166, 192],
+  farWindow: [176, 190, 212],
   walls: [
-    [62, 54, 60],
-    [74, 58, 54],
-    [50, 56, 70],
-    [64, 64, 72],
-    [80, 68, 62],
+    [198, 150, 124],
+    [170, 178, 196],
+    [214, 196, 168],
+    [160, 158, 166],
+    [186, 128, 108],
   ],
   glass: [
-    [38, 50, 64],
-    [44, 58, 74],
+    [112, 158, 204],
+    [130, 174, 216],
+    [84, 122, 160],
+    [100, 140, 178],
+    [120, 176, 186],
+    [138, 192, 200],
   ],
-  windowLit: [
-    [206, 146, 72],
-    [234, 182, 100],
-    [250, 214, 148],
+  glint: [
+    [156, 196, 232],
+    [186, 216, 240],
+    [222, 236, 248],
   ],
-  windowDark: [28, 30, 38],
-  roof: [92, 88, 94],
-  metalDark: [46, 46, 52],
-  wood: [104, 78, 58],
+  windowDark: [72, 90, 118],
+  roof: [150, 146, 146],
+  metalDark: [84, 86, 96],
+  wood: [150, 108, 76],
+  granite: [222, 168, 150],
+  limestone: [226, 212, 182],
   signs: [
-    [255, 92, 124],
-    [90, 220, 255],
-    [255, 190, 70],
-    [150, 250, 140],
+    [226, 72, 96],
+    [40, 150, 204],
+    [236, 164, 40],
+    [84, 176, 96],
+    [191, 87, 0],
   ],
-  sidewalk: [64, 62, 64],
-  seam: [54, 52, 54],
-  curb: [108, 104, 104],
-  road: [38, 38, 42],
-  roadSpeck: [46, 46, 50],
-  roadLine: [204, 184, 112],
-  crosswalk: [96, 94, 96],
-  pole: [74, 76, 82],
-  lamp: [255, 228, 164],
-  glow: [255, 214, 140],
-  glowAlpha: 0.1,
+  sidewalk: [206, 200, 190],
+  seam: [186, 180, 170],
+  curb: [160, 156, 150],
+  road: [112, 112, 120],
+  roadSpeck: [104, 104, 112],
+  roadLine: [248, 226, 150],
+  crosswalk: [232, 230, 224],
+  pole: [96, 100, 108],
   leaves: [
-    [46, 84, 56],
-    [62, 106, 66],
-    [36, 68, 46],
+    [86, 150, 84],
+    [112, 174, 96],
+    [66, 126, 76],
   ],
-  trunk: [86, 64, 48],
+  trunk: [122, 92, 66],
+  snow: [244, 247, 252],
   skins: [
-    [244, 206, 170],
-    [218, 170, 128],
-    [172, 118, 86],
-    [118, 80, 58],
-  ],
-  hairs: [
-    [34, 28, 26],
-    [96, 62, 38],
-    [214, 170, 100],
-    [168, 70, 42],
-    [214, 214, 220],
-    [84, 96, 170],
-  ],
-  shirts: [
-    [232, 96, 56],
-    [86, 142, 220],
-    [110, 186, 120],
-    [236, 198, 84],
-    [184, 116, 204],
-    [228, 224, 214],
-    [70, 184, 176],
-    [220, 70, 90],
-  ],
-  pants: [
-    [64, 76, 116],
-    [58, 58, 66],
-    [126, 104, 80],
-    [40, 44, 62],
-    [96, 62, 62],
-  ],
-  shoes: [22, 22, 24],
-  eyeDark: [24, 22, 26],
-  metals: [
-    [168, 178, 190],
-    [206, 210, 214],
-    [134, 146, 160],
-    [186, 172, 150],
-    [232, 232, 228],
-  ],
-  eye: [110, 236, 232],
-  beacon: [255, 84, 60],
-  cars: [
-    [204, 70, 52],
-    [72, 116, 196],
-    [220, 214, 206],
-    [88, 90, 98],
-    [236, 186, 64],
-    [86, 160, 118],
-  ],
-  carGlass: [78, 106, 136],
-  tire: [16, 16, 18],
-  rim: [124, 124, 130],
-  headlight: [255, 240, 180],
-  taillight: [240, 52, 50],
-  parcel: [184, 140, 92],
-  dim: 0.82,
-};
-
-/** Daytime on a paper page: pale buildings, reflective glass, no lamps. */
-export const LIGHT: Palette = {
-  night: false,
-  bg: [245, 244, 241],
-  ink: [38, 37, 35],
-  star: [245, 244, 241],
-  moon: [245, 244, 241],
-  cloud: [255, 255, 255],
-  cloudShade: [226, 228, 232],
-  bird: [92, 92, 98],
-  far: [226, 224, 220],
-  farWindow: [206, 210, 218],
-  walls: [
-    [204, 186, 172],
-    [182, 188, 202],
-    [212, 202, 188],
-    [176, 174, 178],
-    [198, 176, 164],
-  ],
-  glass: [
-    [166, 194, 220],
-    [184, 208, 230],
-  ],
-  windowLit: [
-    [146, 180, 212],
-    [172, 202, 228],
-    [204, 222, 238],
-  ],
-  windowDark: [102, 112, 130],
-  roof: [156, 150, 146],
-  metalDark: [112, 112, 120],
-  wood: [150, 112, 82],
-  signs: [
-    [214, 72, 92],
-    [46, 140, 190],
-    [216, 150, 40],
-    [80, 160, 92],
-  ],
-  sidewalk: [218, 214, 208],
-  seam: [202, 198, 192],
-  curb: [172, 168, 162],
-  road: [158, 158, 162],
-  roadSpeck: [150, 150, 154],
-  roadLine: [252, 244, 206],
-  crosswalk: [236, 234, 230],
-  pole: [120, 122, 128],
-  lamp: [206, 206, 206],
-  glow: [255, 255, 255],
-  glowAlpha: 0,
-  leaves: [
-    [96, 156, 96],
-    [122, 178, 110],
-    [80, 136, 84],
-  ],
-  trunk: [128, 98, 72],
-  skins: [
-    [240, 198, 160],
-    [214, 162, 120],
-    [166, 110, 78],
-    [112, 74, 52],
+    [244, 204, 166],
+    [218, 166, 122],
+    [168, 112, 80],
+    [114, 76, 54],
   ],
   hairs: [
     [40, 32, 28],
     [100, 64, 38],
-    [204, 160, 90],
-    [160, 66, 38],
-    [170, 170, 176],
-    [70, 84, 160],
+    [212, 168, 96],
+    [166, 68, 40],
+    [190, 190, 196],
+    [72, 86, 164],
   ],
   shirts: [
-    [218, 78, 42],
-    [60, 116, 200],
-    [76, 156, 92],
-    [222, 172, 46],
-    [152, 86, 180],
-    [70, 70, 78],
-    [36, 150, 146],
-    [200, 50, 72],
+    [226, 84, 46],
+    [62, 120, 206],
+    [80, 164, 98],
+    [232, 186, 60],
+    [160, 92, 188],
+    [236, 232, 224],
+    [40, 158, 152],
+    [208, 56, 80],
   ],
   pants: [
-    [52, 64, 104],
-    [64, 64, 72],
-    [116, 92, 68],
-    [36, 40, 56],
-    [96, 56, 56],
+    [56, 70, 112],
+    [70, 70, 80],
+    [130, 104, 78],
+    [40, 44, 62],
+    [104, 62, 62],
   ],
-  shoes: [36, 34, 36],
+  shoes: [34, 32, 34],
   eyeDark: [30, 28, 30],
   metals: [
-    [150, 162, 176],
-    [192, 198, 206],
-    [120, 132, 148],
-    [172, 156, 134],
-    [222, 222, 218],
+    [160, 172, 186],
+    [202, 208, 214],
+    [128, 140, 156],
+    [182, 166, 142],
+    [234, 234, 230],
   ],
-  eye: [0, 168, 180],
-  beacon: [232, 60, 40],
   cars: [
-    [200, 60, 42],
-    [58, 98, 176],
-    [196, 192, 186],
-    [76, 78, 86],
-    [222, 168, 44],
-    [70, 146, 102],
+    [206, 64, 46],
+    [60, 104, 186],
+    [226, 222, 214],
+    [80, 82, 92],
+    [232, 180, 52],
+    [74, 154, 108],
   ],
-  carGlass: [130, 162, 192],
-  tire: [34, 34, 38],
-  rim: [150, 150, 156],
-  headlight: [250, 236, 170],
-  taillight: [220, 44, 36],
-  parcel: [180, 136, 88],
-  dim: 0.84,
-};
+  carGlass: [128, 164, 196],
+  tire: [30, 30, 34],
+  rim: [156, 156, 162],
+  parcel: [186, 142, 92],
+} satisfies Record<string, Rgb | Rgb[]>;
+
+const WARM: Rgb[] = [
+  [214, 150, 74],
+  [240, 188, 104],
+  [252, 220, 152],
+];
 
 export const shade = (c: Rgb, k: number): Rgb => [
   Math.min(255, c[0] * k) | 0,
@@ -291,3 +188,72 @@ export const mix = (a: Rgb, b: Rgb, k: number): Rgb => [
   (a[1] + (b[1] - a[1]) * k) | 0,
   (a[2] + (b[2] - a[2]) * k) | 0,
 ];
+
+export function derive(env: Env): Palette {
+  const L = env.lights;
+  const lit = (c: Rgb): Rgb => [
+    Math.min(255, c[0] * env.ambient[0]) | 0,
+    Math.min(255, c[1] * env.ambient[1]) | 0,
+    Math.min(255, c[2] * env.ambient[2]) | 0,
+  ];
+  const all = (list: Rgb[]) => list.map(lit);
+  // Distant buildings fade into whatever the sky is doing.
+  const haze = env.weather === 'fog' ? 0.75 : env.weather === 'clear' ? 0.3 : 0.5;
+  const stormy = env.weather === 'storm' ? 0.5 : env.weather === 'rain' ? 0.72 : env.weather === 'drizzle' ? 0.85 : 1;
+  const cloud = shade(mix(lit([255, 255, 255]), env.skyHorizon, env.alt < 8 ? 0.35 : 0.08), stormy);
+
+  return {
+    lights: L,
+    far: mix(lit(BASE.far), env.skyHorizon, haze),
+    farWindow: mix(mix(lit(BASE.farWindow), env.skyHorizon, haze), WARM[0], L * 0.7),
+    walls: all(BASE.walls),
+    glass: all(BASE.glass),
+    windowLit: BASE.glint.map((c, i) => mix(lit(c), WARM[i], L)),
+    windowDark: lit(BASE.windowDark),
+    roof: lit(BASE.roof),
+    metalDark: lit(BASE.metalDark),
+    wood: lit(BASE.wood),
+    granite: lit(BASE.granite),
+    limestone: lit(BASE.limestone),
+    floodlit: mix(lit(BASE.granite), [255, 214, 176], L * 0.8),
+    crown: mix(lit(BASE.glint[2]), [236, 244, 255], L * 0.85),
+    burntOrange: mix(lit(BASE.limestone), [255, 140, 40], L * 0.85),
+    signs: BASE.signs.map((c) => mix(lit(c), c, L * 0.8)),
+    neon: BASE.signs.map((c) => mix(c, [255, 255, 255], 0.25)),
+    sidewalk: lit(BASE.sidewalk),
+    seam: lit(BASE.seam),
+    curb: lit(BASE.curb),
+    road: lit(BASE.road),
+    roadSpeck: lit(BASE.roadSpeck),
+    roadLine: lit(BASE.roadLine),
+    crosswalk: lit(BASE.crosswalk),
+    pole: lit(BASE.pole),
+    lamp: mix(lit([214, 214, 214]), [255, 230, 170], L),
+    glow: [255, 214, 140],
+    leaves: all(BASE.leaves),
+    trunk: lit(BASE.trunk),
+    snow: lit(BASE.snow),
+    cloud,
+    cloudShade: shade(cloud, 0.86),
+    rain: mix(lit([190, 214, 240]), [255, 255, 255], 0.2),
+    bird: lit([70, 70, 78]),
+    skins: all(BASE.skins),
+    hairs: all(BASE.hairs),
+    shirts: all(BASE.shirts),
+    pants: all(BASE.pants),
+    shoes: lit(BASE.shoes),
+    eyeDark: lit(BASE.eyeDark),
+    metals: all(BASE.metals),
+    eye: mix(lit([0, 190, 200]), [110, 236, 232], Math.max(L, 0.4)),
+    beacon: mix(lit([232, 60, 40]), [255, 84, 60], Math.max(L, 0.5)),
+    cars: all(BASE.cars),
+    carGlass: lit(BASE.carGlass),
+    tire: lit(BASE.tire),
+    rim: lit(BASE.rim),
+    headlight: mix(lit([250, 240, 200]), [255, 240, 180], Math.max(L, 0.3)),
+    taillight: mix(lit([220, 44, 36]), [240, 52, 50], Math.max(L, 0.3)),
+    parcel: lit(BASE.parcel),
+    ink: [255, 255, 255],
+    paper: [34, 33, 36],
+  };
+}

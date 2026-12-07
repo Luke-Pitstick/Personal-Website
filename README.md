@@ -7,9 +7,9 @@ The live website can be found at https://lukepitstick.com
 ## Layout
 
 - `src/pages/index.astro` is the home page: a short intro over an animated city.
-- `src/components/city/` draws the city on a canvas as a grid of tiles with characters etched on them. `engine.ts` builds the skyline, runs the people, robots, cars and drones, and handles clicks (a click on the street adds a walker, a click in the sky adds a drone). `sprites.ts` holds the character art and `palette.ts` the light and dark colours.
+- `src/components/city/` draws a pixel-art downtown Austin on a canvas (Capitol, UT Tower, Frost Bank Tower, The Independent, the Austonian, Block 185 and others). `skyline.ts` paints the buildings and street, `engine.ts` runs the sky, weather, people, robots, cars and drones and handles clicks (a click on the street adds a walker, a click in the sky adds a drone), `sprites.ts` holds the character art, `env.ts` works out the light and weather, and `palette.ts` relights one set of midday colours for it.
 - `src/data/site.js` holds the copy: socials, the hover cards on the home page, projects and experience.
-- Dark mode is the default; the toggle in the nav saves the choice in `localStorage`.
+- The scene follows Austin's real sky. `src/lib/sun.js` computes the sun's position there, which sets the time of day (and whether the page is light or dark), and the weather comes from Open-Meteo every ten minutes (no key needed; it falls back to clear skies). The nav toggle flips between the day and night versions for the current visit. Preview any scene with `?time=dawn|sunrise|day|sunset|dusk|night` and `?weather=clear|partly|cloudy|fog|drizzle|rain|storm|snow`.
 
 ## Deployment
 

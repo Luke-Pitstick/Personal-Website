@@ -1,4 +1,5 @@
-import { mix, shade, type Palette, type Rgb } from './palette';
+import type { Rgb } from './env';
+import { mix, shade, type Palette } from './palette';
 import type { Pen } from './pen';
 
 /**
@@ -32,6 +33,8 @@ export interface Pose {
   phase: number;
   /** Wheel turn, in radians. */
   spin: number;
+  /** It's raining: people put their umbrellas up. */
+  rain: boolean;
 }
 
 /** Sprite size in pixels, and how many pixels of travel make one full walk cycle. */
@@ -116,6 +119,14 @@ function human(pen: Pen, l: Look, pose: Pose, p: Palette, kid: boolean) {
   } else {
     pen.line(5, 6 + bob, hand(-1) + 1, 4 + torsoH + bob, l.shirt);
     pen.dot(hand(-1) + 1, 5 + torsoH + bob, l.skin);
+  }
+
+  if (pose.rain && l.hairStyle % 4 !== 3) {
+    // An umbrella, held up in the front hand.
+    pen.rect(6, -4 + bob, 1, 10, p.metalDark);
+    pen.rect(1, -5 + bob, 11, 1, shade(l.extra, 0.8));
+    pen.rect(2, -6 + bob, 9, 1, l.extra);
+    pen.rect(4, -7 + bob, 5, 1, l.extra);
   }
 
   // Head.
