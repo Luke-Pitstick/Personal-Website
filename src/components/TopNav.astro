@@ -9,7 +9,6 @@ const item = 'outline-none transition-opacity duration-150 hover:opacity-100 foc
 
 <nav
   aria-label="Main"
-  data-city-avoid
   data-city-ignore
   class="fixed inset-x-0 top-0 z-30 flex items-center justify-center gap-5 pt-7 font-mono text-[13px] lowercase text-foreground sm:gap-8 sm:pt-8"
 >
@@ -18,13 +17,13 @@ const item = 'outline-none transition-opacity duration-150 hover:opacity-100 foc
       <a
         href={href}
         aria-current={isActive(href) ? 'page' : undefined}
-        class:list={[item, isActive(href) ? 'opacity-100 font-semibold' : 'opacity-50']}
+        class:list={[item, isActive(href) ? 'opacity-100 font-semibold' : 'opacity-75']}
       >
         {label}
       </a>
     ))
   }
-  <button type="button" id="theme-toggle" aria-label="Toggle theme" class:list={[item, 'cursor-pointer opacity-50 -m-3 p-3']}>
+  <button type="button" id="theme-toggle" aria-label="Toggle theme" class:list={[item, 'cursor-pointer opacity-75 -m-3 p-3']}>
     <!-- Both icons render and CSS picks one, so the markup doesn't depend on the theme. -->
     <svg class="dark:hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true">
       <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"></path>

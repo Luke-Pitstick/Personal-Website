@@ -25,18 +25,12 @@ import { SIZE, drawSprite, type Kind, type Look, type WalkerKind } from './sprit
  * a particular scene.
  */
 
-type Box = { left: number; top: number; right: number; bottom: number };
-
 const STEP = 1 / 60;
 const MAX_STEPS = 4;
 const MAX_WALKERS = 60;
-const MEASURE_EVERY_FRAMES = 30;
 const ENV_EVERY_MS = 20_000;
 const WEATHER_EVERY_MS = 10 * 60_000;
-// Content boxes closer than this (in CSS pixels) fade as one, so there's no stripe of city between them.
-const MERGE_GAP = 48;
 const INTERACTIVE = "a, button, input, textarea, select, label, [role='button'], [data-city-ignore]";
-const AVOID_TARGETS = '[data-city-avoid]';
 const SPAWN_ORDER: WalkerKind[] = ['person', 'biped', 'kid', 'roller', 'person', 'dog', 'courier'];
 const GREETINGS: Record<WalkerKind, string[]> = {
   person: ['hi', 'hey', 'howdy', ':)'],
@@ -50,8 +44,6 @@ const HUMANS = new Set<Kind>(['person', 'kid']);
 const VEHICLES = new Set<Kind>(['car', 'robotaxi', 'bus']);
 // Traffic light cycle, in seconds: green, then amber, then red.
 const LIGHT_CYCLE = [8, 2, 6];
-const PAGE_DARK: Rgb = [26, 25, 23];
-const PAGE_LIGHT: Rgb = [245, 244, 241];
 
 const pick = <T>(list: T[], r: number) => list[Math.floor(r * list.length) % list.length];
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -127,12 +119,10 @@ export class CityEngine {
   private time = 0;
   private flickerT = 0;
   private pointer = { x: -1e4, y: -1e4, active: false };
-  private avoid: Box[] = [];
 
   private raf = 0;
   private last = 0;
   private acc = 0;
-  private frames = 0;
   private visible = true;
   private disposed = false;
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -300,7 +290,6 @@ export class CityEngine {
     this.makeSky();
     this.relight();
     this.populate();
-    this.measureContent();
     if (this.reducedMotion.matches) this.drawStill();
   }
 
@@ -326,7 +315,6 @@ export class CityEngine {
       steps++;
     }
     if (steps === MAX_STEPS) this.acc = 0;
-    if (++this.frames % MEASURE_EVERY_FRAMES === 0) this.measureContent();
     this.render();
     this.raf = requestAnimationFrame(this.frame);
   };
@@ -335,34 +323,7 @@ export class CityEngine {
   private drawStill() {
     if (this.time < 3) for (let i = 0; i < 180; i++) this.step(STEP);
     this.flash = 0;
-    this.measureContent();
     this.render();
-  }
-
-  /** Content over the city carries data-city-avoid; the city fades beneath it so the text stays readable. */
-  private measureContent() {
-    const origin = this.canvas.getBoundingClientRect();
-    const boxes = Array.from(document.querySelectorAll(AVOID_TARGETS), (el) => el.getBoundingClientRect())
-      .filter((b) => b.width > 0 && b.height > 0)
-      .sort((a, b) => a.top - b.top);
-    const merged: Box[] = [];
-    for (const b of boxes) {
-      const near = merged.find(
-        (m) => b.top - m.bottom < MERGE_GAP && b.left - m.right < MERGE_GAP && m.left - b.right < MERGE_GAP
-      );
-      if (near) {
-        near.left = Math.min(near.left, b.left);
-        near.right = Math.max(near.right, b.right);
-        near.bottom = Math.max(near.bottom, b.bottom);
-      } else merged.push({ left: b.left, top: b.top, right: b.right, bottom: b.bottom });
-    }
-    const s = this.scale;
-    this.avoid = merged.map((b) => ({
-      left: Math.floor((b.left - origin.left) / s),
-      top: Math.floor((b.top - origin.top) / s),
-      right: Math.ceil((b.right - origin.left) / s),
-      bottom: Math.ceil((b.bottom - origin.top) / s),
-    }));
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -512,7 +473,7 @@ export class CityEngine {
   // Drawing
 
   private render() {
-    const { ctx, W, H, gy, env, palette: p, time, skyline } = this;
+    const { ctx, W, gy, env, palette: p, time, skyline } = this;
     if (W === 0 || !skyline) return;
     this.drawSky();
     ctx.drawImage(this.city, 0, 0);
@@ -560,19 +521,6 @@ export class CityEngine {
 
     this.drawWeather();
     for (const a of this.agents) this.drawBubble(a);
-
-    // The city fades under page content, in a few hard steps.
-    const page = this.dark ? PAGE_DARK : PAGE_LIGHT;
-    for (const b of this.avoid) {
-      for (const [pad, alpha] of [
-        [4, 0.3],
-        [2, 0.42],
-        [0, 0.6],
-      ] as const) {
-        this.rect(b.left - pad, b.top - pad, b.right - b.left + pad * 2, b.bottom - b.top + pad * 2, page, alpha);
-      }
-    }
-    void H;
   }
 
   private drawWeather() {

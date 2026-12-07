@@ -13,10 +13,7 @@ const rel = external ? 'noopener noreferrer' : undefined;
 const label = external ? new URL(src.href).hostname.replace(/^www\./, '') : src.href.replaceAll('/', '');
 ---
 
-<span class="cite relative inline-block">
-  <a href={src.href} target={target} rel={rel} class="ink-link" aria-describedby={`cite-${id}`}><slot /></a>
-  <!-- The padding bridges the gap above the mention, so the pointer can travel up onto the card and click it. -->
-  <span class="cite-card absolute bottom-full left-0 z-40 hidden pb-2.5 md:block">
+<span class="cite relative"><a href={src.href} target={target} rel={rel} class="ink-link whitespace-nowrap" aria-describedby={`cite-${id}`}><slot /></a><!-- The padding bridges the gap above the mention, so the pointer can travel up onto the card and click it. --><span class="cite-card absolute bottom-full left-0 z-40 hidden pb-2.5 md:block">
     <a
       id={`cite-${id}`}
       role="tooltip"
@@ -39,5 +36,4 @@ const label = external ? new URL(src.href).hostname.replace(/^www\./, '') : src.
       <span class="mt-1 block text-muted">{src.summary}</span>
       <span class="mt-2.5 block font-mono text-[11px] text-muted">{label} {external ? '↗' : '→'}</span>
     </a>
-  </span>
-</span>
+  </span></span>

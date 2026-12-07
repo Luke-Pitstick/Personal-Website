@@ -103,6 +103,33 @@ body {
     transition: opacity 140ms ease 60ms, transform 140ms ease 60ms, visibility 0s;
   }
 
+  /* The page color washes up from the corner behind the home intro, so the text reads over the city with no box. */
+  .intro-fade::before {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    width: 162%;
+    height: 162%;
+    pointer-events: none;
+    background: radial-gradient(
+      100% 100% at 0% 100%,
+      color-mix(in srgb, var(--background-color) 94%, transparent) 55%,
+      color-mix(in srgb, var(--background-color) 80%, transparent) 74%,
+      color-mix(in srgb, var(--background-color) 40%, transparent) 88%,
+      transparent 100%
+    );
+  }
+
+  /* A halo in the page color keeps the longest lines readable where the fade thins out. */
+  .intro-fade {
+    text-shadow: 0 0 6px var(--background-color), 0 0 12px var(--background-color);
+  }
+  .intro-fade .cite-card {
+    text-shadow: none;
+  }
+
   /* Long-form writing on blog posts. */
   .post {
     font-family: var(--font-sans);
