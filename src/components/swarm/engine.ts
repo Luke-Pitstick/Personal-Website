@@ -128,10 +128,6 @@ export class Swarm {
   private disposed = false;
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private resizeObserver = new ResizeObserver(() => this.resize());
-  private themeObserver = new MutationObserver(() => {
-    this.palette = this.makePalette();
-    if (this.reducedMotion.matches) this.render();
-  });
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -142,7 +138,6 @@ export class Swarm {
     const asked = new URLSearchParams(location.search).get('swarm') as Kind | null;
     this.kind = asked && KINDS.includes(asked) ? asked : kind;
     this.resizeObserver.observe(document.documentElement);
-    this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     this.reducedMotion.addEventListener('change', this.schedule);
     document.addEventListener('visibilitychange', this.schedule);
     window.addEventListener('pointermove', this.onPointerMove, { passive: true });
@@ -155,21 +150,15 @@ export class Swarm {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
-    this.themeObserver.disconnect();
     this.reducedMotion.removeEventListener('change', this.schedule);
     document.removeEventListener('visibilitychange', this.schedule);
     window.removeEventListener('pointermove', this.onPointerMove);
     document.documentElement.removeEventListener('pointerleave', this.onPointerLeave);
   }
 
-  private get dark() {
-    return document.documentElement.classList.contains('dark');
-  }
-
-  /** The city's colours at noon, or after dark with its lights on. */
+  /** The city's colours at noon. */
   private makePalette() {
-    const t = this.dark ? TIMES.dusk : TIMES.day;
-    return derive(makeEnv(t.alt, t.ha, 'clear'));
+    return derive(makeEnv(TIMES.day.alt, TIMES.day.ha, 'clear'));
   }
 
   private onPointerMove = (e: PointerEvent) => {
@@ -467,8 +456,8 @@ export class Swarm {
     const p = this.palette;
     const paper = mix(p.snow, WHITE, 0.3);
     const wing = shade(paper, 0.88);
-    const edge = shade(paper, this.dark ? 0.62 : 0.7);
-    const crease = shade(paper, this.dark ? 0.5 : 0.6);
+    const edge = shade(paper, 0.7);
+    const crease = shade(paper, 0.6);
     return (u, v) => {
       if (u >= 7 || u < -6) return null;
       const av = Math.abs(v);
@@ -543,11 +532,10 @@ export class Swarm {
     const spec = SPECS[kind];
     const paint = kind === 'planes' ? this.plane() : kind === 'drones' ? this.drone() : this.rover();
     const R = Math.ceil(spec.radius * spec.size) + 1;
-    const dark = this.dark;
 
     for (const t of this.tracks) {
       const life = 1 - (time - t.born) / 10;
-      ctx.fillStyle = style(dark ? WHITE : BLACK, (dark ? 0.13 : 0.1) * life);
+      ctx.fillStyle = style(BLACK, 0.1 * life);
       ctx.fillRect(Math.round(t.x), Math.round(t.y), 1, 1);
     }
 
@@ -565,7 +553,7 @@ export class Swarm {
             const qy = dy + 0.5;
             const hit = paint((qx * cos + qy * sin) / spec.size, (qy * cos - qx * sin) / spec.size, e);
             if (!hit) continue;
-            ctx.fillStyle = pass === 'shadow' ? style(BLACK, (dark ? 0.3 : 0.1) * hit[1] * e.fade) : style(hit[0], hit[1] * e.fade);
+            ctx.fillStyle = pass === 'shadow' ? style(BLACK, 0.1 * hit[1] * e.fade) : style(hit[0], hit[1] * e.fade);
             ctx.fillRect(cx + dx, cy + dy, 1, 1);
           }
         }

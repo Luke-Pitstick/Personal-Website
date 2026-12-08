@@ -1,8 +1,5 @@
 @import "tailwindcss";
 
-/* The theme class (`dark` or `light`) is set on <html> before first paint, by the inline script in Layout.astro. */
-@custom-variant dark (&:where(.dark, .dark *));
-
 @theme {
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
@@ -25,22 +22,11 @@
   color-scheme: light;
 }
 
-.dark {
-  --background-color: #1a1917;
-  --foreground-color: #fff7f0;
-  --muted-color: color-mix(in srgb, var(--foreground-color) 50%, transparent);
-  color-scheme: dark;
-}
-
 html,
 body {
   background-color: var(--background-color);
   color: var(--foreground-color);
   -webkit-font-smoothing: antialiased;
-}
-
-body {
-  transition: background-color 300ms ease, color 300ms ease;
 }
 
 ::selection {
