@@ -1,0 +1,27 @@
+---
+/**
+ * One kind of small thing roaming the whole page behind the text: paper planes, drones or rovers.
+ * `?swarm=planes|drones|rovers` previews another kind.
+ */
+import type { Kind } from './swarm/engine';
+
+interface Props {
+  kind: Kind;
+}
+
+const { kind } = Astro.props;
+---
+
+<canvas
+  id="swarm"
+  data-kind={kind}
+  aria-hidden="true"
+  class="pointer-events-none fixed left-0 top-0 z-0 [image-rendering:pixelated]"
+></canvas>
+
+<script>
+  import { Swarm, type Kind } from './swarm/engine';
+
+  const canvas = document.getElementById('swarm') as HTMLCanvasElement | null;
+  if (canvas) new Swarm(canvas, canvas.dataset.kind as Kind);
+</script>

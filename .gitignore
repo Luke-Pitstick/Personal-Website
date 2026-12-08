@@ -47,5 +47,6 @@ public/*
 !public/pictureofme-*.avif
 !public/pictureofme-*.webp
 !public/pictureofme-*.jpg
+!public/logos/
 .gstack/
 .env*.local

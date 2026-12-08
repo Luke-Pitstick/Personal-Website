@@ -1,32 +1,30 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import City from '../components/City.astro';
+import Swarm from '../components/Swarm.astro';
 import Cite from '../components/Cite.astro';
 import { SOCIALS } from '../data/site.js';
 ---
 
 <Layout title="Luke Pitstick" fullscreen>
-  <div class="relative h-dvh w-full overflow-hidden">
-    <City />
-    <main
-      id="main-content"
-      class="intro-fade absolute bottom-0 left-0 z-20 w-full max-w-[43rem] px-6 py-7 font-mono text-foreground sm:px-14 sm:py-10"
-    >
-      <div class="cited-prose flex flex-col gap-2.5 text-[13px] leading-[1.6] sm:text-[14px]">
+  <!-- The intro sits on the plain page, with the swarm roaming behind it and fading as it passes under the text. -->
+  <Swarm kind="rovers" />
+  <div class="flex h-dvh w-full flex-col justify-end overflow-hidden px-6 pb-12 md:justify-center md:px-14 md:pb-0 lg:px-20">
+    <main id="main-content" class="relative z-20 w-full max-w-[30rem] font-mono text-foreground">
+      <div data-swarm-avoid class="cited-prose flex flex-col gap-3 text-[16px] leading-[1.6] sm:text-[17.5px]">
         <h1>Hi, I&apos;m Luke.</h1>
         <p>
-          CS &amp; Political Science @ <Cite source="cu">CU Boulder</Cite>, building AI/ML tools for deep technical
-          problems.
+          I study Computer Science &amp; Political Science @ <Cite source="cu">CU Boulder</Cite>, and love using AI/ML
+          to take on hard technical problems.
         </p>
         <p>
-          Currently, Junior Data Manager @ <Cite source="noaa">NOAA</Cite>. Before that,
+          I&apos;m a Junior Data Manager @ <Cite source="noaa">NOAA</Cite>. Before that,
           <Cite source="wattbyte">WattByte Nexus</Cite> (AI/ML intern), <Cite source="rcv">RCV for Longmont</Cite>, and
           <Cite source="bsecur">B-Secur</Cite>.
         </p>
         <p>
-          Winning a few <Cite source="hackathons">hackathons</Cite> along the way. Seeking Summer 2027 internships.
+          Currently building <Cite source="advancedinteraction">Advanced Interaction</Cite>.
         </p>
-        <p class="mt-1.5">
+        <p class="mt-2">
           {
             SOCIALS.map(({ label, href }, i) => (
               <span>

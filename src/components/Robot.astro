@@ -1,0 +1,12 @@
+---
+/** An animated robot carrying a box back and forth, on a blank background. Its feet rest on the host's bottom edge. */
+---
+
+<canvas id="robot" aria-hidden="true" class="pointer-events-none absolute bottom-0 left-0 [image-rendering:pixelated]"></canvas>
+
+<script>
+  import { RobotScene } from './robot/engine';
+
+  const canvas = document.getElementById('robot') as HTMLCanvasElement | null;
+  if (canvas) new RobotScene(canvas);
+</script>

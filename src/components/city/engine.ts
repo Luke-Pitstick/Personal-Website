@@ -413,9 +413,10 @@ export class CityEngine {
       for (let k = 0; k < 8; k++) this.rect(m.x - k, m.y - k * 0.5, 1, 1, [255, 250, 240], (1 - k / 8) * Math.min(1, m.life) * env.stars);
     }
 
-    // The sun rises on the left and sets on the right; the moon keeps the opposite watch.
+    // The scene looks north, so the sun rises on the right, in the east, and sets on the left; the moon keeps the
+    // opposite watch.
     const horizon = gy - 14;
-    const across = (ha: number) => Math.round(W * (0.5 + clamp(ha / 105, -1, 1) * 0.42));
+    const across = (ha: number) => Math.round(W * (0.5 - clamp(ha / 105, -1, 1) * 0.42));
     const up = (alt: number) => Math.round(horizon - (clamp(alt, -6, 70) / 70) * (horizon - 12));
     const clear = env.weather === 'clear' || env.weather === 'partly' ? 1 : env.weather === 'cloudy' || env.weather === 'fog' ? 0.25 : 0;
     if (env.alt > -5 && clear > 0) {

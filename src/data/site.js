@@ -13,7 +13,7 @@ export const SOCIALS = [
 ];
 
 export const NAV = [
-  { label: 'city', href: '/' },
+  { label: 'home', href: '/' },
   { label: 'projects', href: '/projects/' },
   { label: 'experience', href: '/experience/' },
   { label: 'blog', href: '/blog/' },
@@ -23,6 +23,7 @@ export const NAV = [
 export const SOURCES = {
   cu: {
     name: 'CU Boulder',
+    logo: '/logos/cu.png',
     role: 'B.S. Computer Science & Political Science',
     dates: 'Student',
     summary: 'Building AI/ML tools for deep technical problems and complex systems.',
@@ -30,6 +31,7 @@ export const SOURCES = {
   },
   noaa: {
     name: 'NOAA',
+    logo: '/logos/noaa.svg',
     role: 'Junior Data Manager',
     dates: 'Oct 2025 – Present',
     summary: 'Python pipelines that validate and report on 10+ TB of oceanographic data a week.',
@@ -37,6 +39,7 @@ export const SOURCES = {
   },
   wattbyte: {
     name: 'WattByte Nexus',
+    logo: '/logos/wattbyte.jpeg',
     role: 'AI/ML Engineer Intern',
     dates: 'Jun 2026 – Aug 2026',
     summary: 'Simulating power line dynamics with ML to help prevent wildfires.',
@@ -44,6 +47,7 @@ export const SOURCES = {
   },
   bsecur: {
     name: 'B-Secur',
+    logo: '/logos/bsecur.png',
     role: 'Software Developer Intern',
     dates: 'Jul 2024 – Aug 2024',
     summary: 'Spring Boot internal tools supporting CI/CD operations.',
@@ -51,17 +55,17 @@ export const SOURCES = {
   },
   rcv: {
     name: 'RCV for Longmont',
+    logo: '/logos/rcv.png',
     role: 'Data Science Intern · Web Designer',
     dates: 'Aug 2025 – Dec 2025',
     summary: 'Modeled voting patterns with fixed-effect regression, then redesigned the campaign site.',
     href: 'https://www.rcvforlongmont.org/',
   },
-  hackathons: {
-    name: 'Hackathons',
-    role: '1st @ BlasterHacks · Winner @ HackCU',
-    dates: 'Renewably Wind · BrickMe',
-    summary: 'Wind farm siting with XGBoost, and photos turned into LEGO-style 3D models.',
-    href: '/projects/',
+  advancedinteraction: {
+    name: 'Advanced Interaction',
+    logo: '/logos/advancedinteraction.svg',
+    summary: 'Building the human understanding layer for robots.',
+    href: 'https://advancedinteraction.io/',
   },
 };
 
