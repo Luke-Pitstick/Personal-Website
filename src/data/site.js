@@ -61,12 +61,6 @@ export const SOURCES = {
     summary: 'Modeled voting patterns with fixed-effect regression, then redesigned the campaign site.',
     href: 'https://www.rcvforlongmont.org/',
   },
-  advancedinteraction: {
-    name: 'Advanced Interaction',
-    logo: '/logos/advancedinteraction.svg',
-    summary: 'Building the human understanding layer for robots.',
-    href: 'https://advancedinteraction.io/',
-  },
 };
 
 export const PROJECTS = [
